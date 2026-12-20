@@ -1,0 +1,12 @@
+.env*
+*.key
+*.sqlite*
+*.db
+__pycache__/
+.venv/
+.gradio/
+*.pdf
+*.csv
+*.xlsx
+reports/
+.ipynb_checkpoints/
