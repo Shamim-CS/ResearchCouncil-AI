@@ -17,6 +17,20 @@ python studio.py
 
 Supply GEMINI_API_KEY through your local environment. Keep it out of source files. Run python build_studio.py after any code or simulation edits. The notebook contains all required project files.
 
+## Research depth
+
+| Preset | External papers retained | Gemini calls | Feedback rounds | USD target |
+|---|---:|---:|---:|---:|
+| Quick | 5 | 4 | 0 | $0.03 |
+| Standard (default) | 10 | 7 | 1 | $0.08 |
+| Deep | 25 | 12 | 2 | $0.20 |
+
+Limits apply per submission across both sides of Compare Both. Single Agent uses one generation. Tools only uses none. Search requests are separate from Gemini calls. Indexes can return more candidates than the retention limit. Uploaded PDFs have separate limits. Feedback needs selected indexes, explicit opt-in and a new query. Slots for counterevidence are reserved when enabled, so a run may use fewer papers. Previously admitted papers stay in the packet.
+
+Quick uses Statistics for datasets or Literature otherwise, plus Methods, Challenge and Chair. Compare Both substitutes the independent reviewer for Methods in Quick. Standard reserves calls for Chair and the independent baseline. If the full panel uses all seven calls, Chair examines the additional search directly. With spare capacity, Challenge or both Novelty and Challenge run again. Deep permits up to two such rounds. Limits are ceilings, not quotas.
+
+Open Usage by agent for token details. Costs use USD per million tokens at $0.30 input and $2.50 output including thinking for gemini-3.5-flash-lite. Supply positive rates for any custom model. Before each call a local estimate uses serialized bytes divided by three plus 600 input tokens and 1,500 assumed output tokens. If this exceeds the remaining target the run stops and exports partial results. Reported totals minus prompt tokens count as output, including thinking once. Missing counts use estimates. The ledger in Evidence.json records each call. This is an estimate, not a billing ceiling. Actual usage can exceed projections, especially for large outputs. Free allowances, caching discounts, provider fees and failed calls are not reconciled. See [Google pricing](https://ai.google.dev/gemini-api/docs/pricing).
+
 ## How work flows
 
 ```mermaid
@@ -30,7 +44,7 @@ flowchart TD
   E --> F
   F --> G[Specialist reviews]
   G --> H[Challenge]
-  H -->|One optional search| I[Reassess novelty and challenge]
+  H -->|Optional searches| I[Reassess novelty and challenge]
   H --> J[Chair]
   I --> J
   F --> K[Independent general reviewer]
@@ -38,7 +52,7 @@ flowchart TD
   K --> L
 ```
 
-The three routes are deterministic Python functions and branches. They share one evidence packet. They do not run three independent planning models. Review roles share one selected model. Execution is sequential. External indexes may run concurrently. The controller chooses tools except for one optional follow-up query proposed by Challenge.
+The three routes are deterministic Python functions and branches. They share one evidence packet. They do not run three independent planning models. Review roles share one selected model. Execution is sequential. External indexes may run concurrently. The controller chooses tools except for opt-in follow-up queries proposed by Challenge.
 
 | Inputs | Try this | Routing |
 |---|---|---|
@@ -64,12 +78,12 @@ A public query is separate from the proposal to prevent automatic publication of
 | Chair | Earlier reviews including any reassessment | Decision and pilot plan |
 | General | No committee answers | Independent single-prompt reference |
 
-Literature and Novelty activate for text, PDFs or selected indexes. Statistics requires data. Methods, Challenge and Chair run in every council. A follow-up reranks the packet and repeats Novelty and Challenge once. Earlier reviews retain their original context. Check IDs against all retrieved records. No automated dataset discovery, model training or arbitrary code execution is included.
+In Standard and Deep, Literature and Novelty activate for text, PDFs or selected indexes. Statistics requires data. Challenge and Chair are scheduled in every council. Reassessment depends on available calls. Earlier reviews retain their original context. Check IDs against all retrieved records. No automated dataset discovery, model training or arbitrary code execution is included.
 
 ## Code guide and evidence
 
 - evidence.py collects up to five items per index from Crossref, PubMed, OpenAlex, Semantic Scholar and arXiv. SQLite deduplicates titles and DOIs. Character TF-IDF ranks textual overlap. OpenAlex may require OPENALEX_API_KEY.
-- council.py defines model prompts, response schemas and context selection. The packet includes up to ten external records and eight PDF excerpts. S1 identifies a retrieved record, D1p2 means document 1 page 2, and DATA contains aggregates.
+- council.py defines model prompts, response schemas and context selection. The packet includes up to 25 external records depending on depth and eight PDF excerpts. S1 identifies a retrieved record, D1p2 means document 1 page 2, and DATA contains aggregates.
 - studio.py streams progress and displays actual assignments, responses and activity. Expand role cards for their instructions. The How it works tab exposes Python source. Review.txt summarizes the investigation. Evidence.json includes the run log, proposal, evidence, tool statistics and individual responses.
 - PDF input supports four unlocked text-based documents up to 12 MB and 80 pages each. Only the first 2,200 cleaned characters per page are indexed. No OCR. CSV or first-sheet XLSX up to 8 MB, 10,000 rows and 100 columns. Checks include missingness, duplicates, numeric medians and exploratory Spearman correlation for the first two numeric columns when applicable. Associations do not establish causation.
 - Simulation.html is a separate interactive design demonstration. It uses fictional dropout findings even when inputs change. Use the built-in example. Avoid entering real data because the simulation may save input state locally. The live interface uses Gradio components, with no scripted metrics.

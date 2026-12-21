@@ -26,7 +26,7 @@ class StudioTests(unittest.TestCase):
             for mask in range(1,8):
                 for mode in MODES:
                     args=('idea' if mask&1 else '',[p/'case.pdf'] if mask&2 else [],
-                          p/'case.csv' if mask&4 else None,'public test',(['PubMed'] if mask==1 else []),mode,'mock',False)
+                          p/'case.csv' if mask&4 else None,'public test',(['PubMed'] if mask==1 else []),mode,'gemini-3.5-flash-lite',False)
                     r=list(investigate(*args,factory=Mock,fetch=lambda s,q: []))[-1]
                     self.assertEqual(len(r['routes']),mask.bit_count())
                     self.assertEqual(r['calls'],len(r['roles']))
@@ -36,7 +36,7 @@ class StudioTests(unittest.TestCase):
                     self.assertEqual(len(display(r)[-1]),2)
     def test_follow(self):
         def fetch(src,q):return [('Test',[entry(q,2025,'','evidence','')],None)]
-        r=list(investigate('abc',[],None,'query',['PubMed'],'Compare Both','mock',True,Mock,fetch))[-1]
+        r=list(investigate('abc',[],None,'query',['PubMed'],'Compare Both','gemini-3.5-flash-lite',True,Mock,fetch,depth='Deep'))[-1]
         self.assertEqual(r['calls'],8)
         self.assertIn('First challenge',r['reviews'])
         self.assertEqual(len(r['papers']),2)
@@ -45,3 +45,46 @@ class StudioTests(unittest.TestCase):
             list(investigate('',[],None,'',[],'Tools only','',False))
     def test_interface(self):
         self.assertTrue(build().blocks)
+
+class DepthTests(unittest.TestCase):
+    def test_presets(self):
+        class Meter(Mock):
+            def __call__(self,role,data):
+                result=super().__call__(role,data)
+                self.last_input=20
+                self.last_output=7
+                self.last_thinking=3
+                result.query='round '+str(self.calls)
+                return result
+        def fetch(src,q):
+            return [('Test',[entry(q+str(i),2025,'','excerpt','') for i in range(40)],None)]
+        with tempfile.TemporaryDirectory() as tmp:
+            file=Path(tmp)/'tiny.csv'
+            file.write_text('col\n1\n2\n')
+            for depth,papers,calls,rounds,budget in [('Quick',5,4,0,.03),('Standard',10,7,1,.08),('Deep',25,12,2,.20)]:
+                for mode in MODES:
+                    r=list(investigate('question',[],file,'query',['Crossref'],mode,'gemini-3.5-flash-lite',True,Meter,fetch,depth))[-1]
+                    self.assertEqual(len(r['papers']),papers)
+                    self.assertLessEqual(r['calls'],calls)
+                    self.assertEqual(r['rounds'],rounds if 'Chair' in r['roles'] else 0)
+                    self.assertAlmostEqual(r['estimated_usd'],r['calls']*.000031)
+                    self.assertAlmostEqual(r['remaining_usd'],budget-r['estimated_usd'])
+                    if mode=='Compare Both':
+                        self.assertEqual(r['calls'],min(11,calls))
+                        self.assertTrue({'Chair','General'}<=r['reviews'].keys())
+                    self.assertFalse(r['partial'])
+    def test_cost_stop(self):
+        class High(Mock):
+            def __call__(self,role,data):
+                answer=super().__call__(role,data)
+                self.last_input=100
+                self.last_output=3900
+                self.tokens+=3970
+                return answer
+        r=list(investigate('idea',[],None,'',[],'Compare Both','gemini-3.5-flash-lite',False,High,depth='Quick'))[-1]
+        self.assertTrue(r['partial'])
+        self.assertEqual(r['calls'],3)
+        self.assertNotIn('General',r['reviews'])
+    def test_custom_model(self):
+        with self.assertRaisesRegex(ValueError,'rates'):
+            list(investigate('idea',[],None,'',[],'Single Agent','other',False,Mock))

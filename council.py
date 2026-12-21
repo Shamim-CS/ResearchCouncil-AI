@@ -32,7 +32,7 @@ class Gemini:
         key=os.environ.get('GEMINI_API_KEY')
         if not key:
             raise ValueError('Set GEMINI_API_KEY in the runtime or use Tools only.')
-        self.client=genai.Client(api_key=key,http_options=types.HttpOptions(timeout=90000))
+        self.client=genai.Client(api_key=key,http_options=types.HttpOptions(timeout=90000,retry_options=types.HttpRetryOptions(attempts=1)))
         self.model=model.strip()
         self.tokens=0
         self.calls=0
@@ -51,12 +51,16 @@ without personal details or unpublished titles, or empty if unnecessary. Otherwi
         r=self.client.models.generate_content(model=self.model,contents=json.dumps(data,ensure_ascii=False),
             config={'system_instruction':instructions,'response_mime_type':'application/json',
                     'response_schema':Review,'max_output_tokens':4096})
+        usage=r.usage_metadata
+        self.last_input=getattr(usage,'prompt_token_count',None)
+        self.last_output=getattr(usage,'candidates_token_count',None)
+        self.last_thinking=getattr(usage,'thoughts_token_count',None)
         self.tokens+=getattr(r.usage_metadata,'total_token_count',0) or 0
         return Review.model_validate_json(r.text)
 
 
-def context(topic,pages,stats,papers):
-    refs={a['id']:dict(title=a['title'],year=a['year'],excerpt=a['excerpt'] or 'METADATA ONLY') for a in papers[:10]}
+def context(topic,pages,stats,papers,limit=10):
+    refs={a['id']:dict(title=a['title'],year=a['year'],excerpt=a['excerpt'] or 'METADATA ONLY') for a in papers[:limit]}
     if pages:
         m=TfidfVectorizer(analyzer='char_wb',ngram_range=(3,4)).fit_transform([topic]+[p[1] for p in pages])
         for i in (m[1:]@m[0].T).toarray().ravel().argsort()[::-1][:8]:
