@@ -196,16 +196,78 @@ def display(r):
             files.append(str(path))
     return dashboard(r),review_html(r,r['reviews']) if r['roles'] else 'Tools only · Open Evidence to inspect available records.',dict(packet=r['evidence'],records=r['papers']),'\n'.join(r['events']),compare,files or None
 
+def diagnostic(exc):
+    # Never echo API response bodies, request URLs, secrets or file contents.
+    from pydantic import ValidationError
+    code=getattr(exc,'code',None)
+    body=str(exc).upper()
+    if 'API_KEY_INVALID' in body or 'API KEY NOT VALID' in body or 'API_KEY_EXPIRED' in body:
+        return 'Gemini rejected the key. Update GEMINI_API_KEY in Secrets and restart the notebook.'
+    if 'USER LOCATION IS NOT SUPPORTED' in body:
+        return 'Gemini is unavailable in the runtime location. Try Tools only.'
+    if isinstance(code,int):
+        tips={
+            400:'Request rejected. Check the model and structured-output support.',
+            401:'Authentication failed. Check the API key and reload Colab Secrets.',
+            403:'Access denied. Check the project, API restrictions and model permissions.',
+            404:'Model unavailable for this key. Check the model ID and project access.',
+            429:'Quota or rate limit reached. Check AI Studio limits before retrying a single review.',
+            500:'Service error. Try again later.',
+            503:'Service unavailable. Try again later.',
+            504:'Service timeout. Try a smaller input later.'}
+        return f'Gemini HTTP {code} · '+tips.get(code,'Check the model and service status.')
+    if isinstance(exc,ValidationError):
+        return 'Response validation failed. Check structured output support and try a shorter request.'
+    if isinstance(exc,ImportError) or 'HTTPRETRYOPTIONS' in body:
+        return 'Dependency error. Restart with a fresh runtime and run all notebook cells.'
+    if 'TIMEOUT' in type(exc).__name__.upper():
+        return 'Network timeout. Try a shorter request or check service availability.'
+    if type(exc)==ValueError and str(exc).startswith((
+        'Set GEMINI_API_KEY','Gemini reached','Gemini returned','Choose up to','PDF exceeds',
+        'Use unlocked','Dataset exceeds','Workbook too','Limit the first','No PDF text',
+        'Provide both','Provide a question','Enter up to','Choose a Gemini','Tools only needs',
+        'Unknown research depth','Unsupported review')):
+        return str(exc)
+    return type(exc).__name__+' · Check the last completed step in Activity. No raw error details are shown.'
+
+def check_connection(model):
+    try:
+        from google.genai import types
+        client=Gemini(model)
+        response=client.client.models.generate_content(model=client.model,contents='Return a JSON object with ok set to true.',
+            config=types.GenerateContentConfig(response_mime_type='application/json',
+                    response_schema={'type':'OBJECT','properties':{'ok':{'type':'BOOLEAN'}},'required':['ok']},
+                    max_output_tokens=256))
+        if json.loads(response.text or '{}').get('ok') is True:
+            return 'Connected. Gemini returned valid JSON. This does not guarantee quota for the full council.'
+        return 'Connected but no valid test response. Check structured output support.'
+    except Exception as exc:
+        return diagnostic(exc)
+
 def launch_review(text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price):
     import gradio as gr
     if not consent: raise gr.Error('Review the sharing notice before starting.')
+    frame=None
     try:
         for frame in investigate(text,pdfs,dataset,query,providers,mode,model,follow,depth=depth,input_price=input_price,output_price=output_price):
             yield display(frame)
     except Exception as exc:
-        message=str(exc) if type(exc)==ValueError else 'Check files, Gemini model, credentials and quota.'
-        yield '<b>Review stopped</b>','',{},message,'',None
-        raise gr.Error(message) from None
+        stage='Input checks'
+        if frame:
+            stage=NAMES.get(frame['active'],'After '+frame['events'][-1].split('  ',1)[-1].split(' • ')[0])
+        message=stage+' — '+diagnostic(exc)
+        alert='<div class="rc"><b>Review stopped</b><p>'+escape(message)+'</p></div>'
+        if frame and not frame['done']:
+            frame['events'].append(message)
+            frame['active']=''
+            frame['partial']=True
+            frame['done']=True
+            frame.setdefault('task',text or 'Incomplete investigation')
+            parts=list(display(frame))
+            parts[0]=alert+parts[0]
+            yield tuple(parts)
+        else:
+            yield alert,'',{},message,'',None
 
 CSS="""
 .gradio-container{max-width:1320px!important}
@@ -237,6 +299,11 @@ def build():
                 input_price=gr.Number(label='Custom model input USD / million',value=0)
                 output_price=gr.Number(label='Custom model output USD / million including thinking',value=0)
                 follow=gr.Checkbox(label='Allow reviewer-generated public searches up to the depth limit')
+            with gr.Accordion('Connection check · optional',open=False):
+                gr.Markdown('Sends one small test prompt to Gemini without your files or proposal. May incur a charge outside the investigation budget.')
+                check=gr.Button('Test Gemini connection')
+                status=gr.Textbox(label='Connection result',interactive=False)
+                check.click(check_connection,model,status,api_name=False)
             consent=gr.Checkbox(label='I have permission to use these materials. Gemini reviews send text, excerpts, column names and aggregates to Google. Selected indexes receive search queries. Calls may incur fees.')
             with gr.Row():
                 start=gr.Button('Start investigation',variant='primary')

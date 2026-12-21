@@ -29,7 +29,7 @@ class Gemini:
     def __init__(self,model):
         from google import genai
         from google.genai import types
-        key=os.environ.get('GEMINI_API_KEY')
+        key=(os.environ.get('GEMINI_API_KEY') or '').strip()
         if not key:
             raise ValueError('Set GEMINI_API_KEY in the runtime or use Tools only.')
         self.client=genai.Client(api_key=key,http_options=types.HttpOptions(timeout=90000,retry_options=types.HttpRetryOptions(attempts=1)))
@@ -56,6 +56,12 @@ without personal details or unpublished titles, or empty if unnecessary. Otherwi
         self.last_output=getattr(usage,'candidates_token_count',None)
         self.last_thinking=getattr(usage,'thoughts_token_count',None)
         self.tokens+=getattr(r.usage_metadata,'total_token_count',0) or 0
+        candidates=getattr(r,'candidates',None) or []
+        reason=getattr(candidates[0],'finish_reason',None) if candidates else None
+        if getattr(reason,'value',reason)=='MAX_TOKENS':
+            raise ValueError('Gemini reached its output limit. Try Quick or shorten the proposal.')
+        if not candidates or not r.text:
+            raise ValueError('Gemini returned no usable text. Check the prompt and model settings.')
         return Review.model_validate_json(r.text)
 
 

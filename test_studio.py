@@ -88,3 +88,25 @@ class DepthTests(unittest.TestCase):
     def test_custom_model(self):
         with self.assertRaisesRegex(ValueError,'rates'):
             list(investigate('idea',[],None,'',[],'Single Agent','other',False,Mock))
+
+class Diagnostics(unittest.TestCase):
+    def test_api_failures(self):
+        from studio import diagnostic
+        for status in [400,401,403,404,429,500,503,504]:
+            exc=RuntimeError('private-value')
+            exc.code=status
+            self.assertIn(str(status),diagnostic(exc))
+            self.assertNotIn('private-value',diagnostic(exc))
+    def test_review_stops_safely(self):
+        from unittest.mock import patch
+        from studio import launch_review
+        exc=RuntimeError('private-value')
+        exc.code=429
+        with patch('studio.Gemini.__init__',return_value=None),patch('studio.Gemini.__call__',side_effect=exc):
+            from studio import Gemini
+            with patch.object(Gemini,'tokens',0,create=True):
+                out=list(launch_review('example',[],None,'',[],'Single Agent','gemini-3.5-flash-lite',False,True,'Quick',0,0))[-1]
+        self.assertIn('429',out[0])
+        self.assertIn('Single Agent',out[3])
+        self.assertNotIn('private-value',str(out))
+        self.assertTrue(out[-1])

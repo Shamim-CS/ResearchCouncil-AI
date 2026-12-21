@@ -31,14 +31,15 @@ cell("""import subprocess
 subprocess.run([sys.executable,'-m','unittest','-q'],check=True)
 from google.colab import userdata
 try:
-    os.environ['GEMINI_API_KEY']=userdata.get('GEMINI_API_KEY')
-except Exception:
-    print('Gemini unavailable. Try Tools only with the sample CSV.')
+    os.environ['GEMINI_API_KEY']=userdata.get('GEMINI_API_KEY').strip()
+except Exception as exc:
+    os.environ.pop('GEMINI_API_KEY',None)
+    print('Colab secret unavailable.',type(exc).__name__,'Enable notebook access for GEMINI_API_KEY or select Tools only.')
 Path('attendance.csv').write_text('week,attendance,quiz\\n1,80,6\\n2,70,5\\n3,95,8\\n4,90,\\n')
 from google.colab import files
 # Optional sample download
 # files.download('attendance.csv')""")
-cell('## 7 · Launch\nOpen the share link. Choose Quick (5 papers, 4 calls, no feedback, USD 0.03 target), Standard (10, 7, 1, USD 0.08) or Deep (25, 12, 2, USD 0.20). Targets are estimates per submission. To start without a key, choose Tools only, select Crossref and enter public search terms such as “formative feedback”. For comparison choose Compare Both. Open How it works to inspect the code.',True)
+cell('## 7 · Launch\nOpen the share link. For Gemini troubleshooting expand Connection check. Its optional test uses one small model call. Choose Quick (5 papers, 4 calls, no feedback, USD 0.03 target), Standard (10, 7, 1, USD 0.08) or Deep (25, 12, 2, USD 0.20). Targets are estimates per submission. To start without a key, choose Tools only, select Crossref and enter public search terms such as “formative feedback”. For comparison choose Compare Both. Open How it works to inspect the code.',True)
 cell("""import secrets,studio
 password=secrets.token_urlsafe(18)
 print('Username: researcher   Temporary password:', password)
