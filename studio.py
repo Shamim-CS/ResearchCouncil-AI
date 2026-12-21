@@ -2,10 +2,11 @@
 import json, os, tempfile, time
 from pathlib import Path
 from html import escape
+import reporting, secrets
 from evidence import PROVIDERS, Library, collect, extract, audit
 from council import Gemini, context, report, ROLES
 
-NAMES=dict(Literature='Literature Researcher',Novelty='Novelty Investigator',
+NAMES=dict(Evaluator='Optional AI evaluation',Literature='Literature Researcher',Novelty='Novelty Investigator',
            Methods='Methodology Expert',Statistics='Statistical Analyst',
            Challenge='Adversarial Reviewer',Chair='Meta-Reviewer',General='Single Agent')
 MODES=['Multi-Agent','Single Agent','Compare Both','Tools only']
@@ -19,7 +20,7 @@ def estimate(prompt,output,rates):
     return round((prompt*rates[0]+output*rates[1])/1_000_000,9)
 
 def investigate(text, pdfs, dataset, query, providers, mode, model, follow, factory=Gemini, fetch=collect,
-                depth='Standard', input_price=None, output_price=None):
+                depth='Standard', input_price=None, output_price=None,advanced=False):
     import math
     if depth not in DEPTHS: raise ValueError('Unknown research depth.')
     limits=DEPTHS[depth]
@@ -102,10 +103,19 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             role=queue.pop(0)
             prior={} if role in ('General','Methods','Statistics','Literature') else r['reviews'].copy()
             packet=dict(proposal=topic,evidence=r['evidence'],committee=prior)
+            if role=='Evaluator':
+                pair=['General','Chair']
+                secrets.SystemRandom().shuffle(pair)
+                r['judge_map']=f'A = {pair[0]}, B = {pair[1]}'
+                packet['committee']={k:r['reviews'][v] for k,v in zip('AB',pair)}
             # Local forecast avoids a separate paid or metered token-count request.
             prompt_guess=600+len(json.dumps(packet,ensure_ascii=False).encode())//3
             forecast=estimate(prompt_guess,1500,rates)
             if r['calls']>=limits['calls'] or forecast>r['remaining_usd']:
+                if role=='Evaluator':
+                    r.pop('judge_map',None)
+                    yield event('Optional evaluation skipped • exceeds remaining budget')
+                    return
                 r['partial']=True
                 yield event(f'Stopped before {role} • call limit or projected ${forecast:.5f} exceeds remaining target')
                 return
@@ -153,6 +163,11 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                     yield event('Chair will assess new evidence directly within the call limit')
     if 'Chair' in roles: yield from run_group([x for x in roles if x!='General'],'Council')
     if 'General' in roles and not r['partial']: yield from run_group(['General'],'Single')
+    if advanced and mode=='Compare Both' and not r['partial']:
+        if r['calls']<limits['calls']:
+            yield from run_group(['Evaluator'],'Evaluation')
+        else:
+            yield event('Optional evaluation skipped • no remaining call allowance')
     r['done']=True
     yield event('Partial • budget stop. See Activity.' if r['partial'] else 'Complete • verify every claim against its original source')
 
@@ -190,7 +205,19 @@ def display(r):
     files=[]
     if r['done']:
         folder=Path(tempfile.mkdtemp(prefix='research-'))
-        for filename,body in [('Review.txt',r['depth']+' | Estimated USD '+str(r['estimated_usd'])+' | '+r['events'][-1]+'\n'+r['task']+'\n'+report(r)+'\n'+json.dumps(r['usage'])),('Evidence.json',json.dumps(r,indent=2,ensure_ascii=False))]:
+        r['generated']=reporting.datetime.now(reporting.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+        r['comparison']=reporting.analyze(r)
+        if r['mode']=='Compare Both':
+            compare=reporting.benchmark(r)+compare
+            if 'Evaluator' in r['reviews']: compare+=review_html(r,['Evaluator'])
+        for kind in reporting.KINDS:
+            path=folder/(kind+'.pdf')
+            try:
+                reporting.pdf(r,kind,path)
+                files.append(str(path))
+            except Exception as exc:
+                r['events'].append(kind+' PDF unavailable • '+type(exc).__name__)
+        for filename,body in [('Review.txt',r['depth']+' | Estimated USD '+str(r['estimated_usd'])+' | '+r['events'][-1]+'\n'+r['task']+'\n'+r.get('judge_map','')+'\n'+report(r)+'\n'+json.dumps(r['usage'])),('Evidence.json',json.dumps(r,indent=2,ensure_ascii=False))]:
             path=folder/filename
             path.write_text(body,encoding='utf8')
             files.append(str(path))
@@ -244,12 +271,12 @@ def check_connection(model):
     except Exception as exc:
         return diagnostic(exc)
 
-def launch_review(text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price):
+def launch_review(text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price,advanced=False):
     import gradio as gr
     if not consent: raise gr.Error('Review the sharing notice before starting.')
     frame=None
     try:
-        for frame in investigate(text,pdfs,dataset,query,providers,mode,model,follow,depth=depth,input_price=input_price,output_price=output_price):
+        for frame in investigate(text,pdfs,dataset,query,providers,mode,model,follow,depth=depth,input_price=input_price,output_price=output_price,advanced=advanced):
             yield display(frame)
     except Exception as exc:
         stage='Input checks'
@@ -268,6 +295,10 @@ def launch_review(text,pdfs,dataset,query,providers,mode,model,follow,consent,de
             yield tuple(parts)
         else:
             yield alert,'',{},message,'',None
+
+def submit(*args):
+    for parts in launch_review(*args):
+        yield (*parts,parts[-1],[])
 
 CSS="""
 .gradio-container{max-width:1320px!important}
@@ -304,6 +335,7 @@ def build():
                 check=gr.Button('Test Gemini connection')
                 status=gr.Textbox(label='Connection result',interactive=False)
                 check.click(check_connection,model,status,api_name=False)
+            advanced=gr.Checkbox(label='Optional AI comparison · one more Gemini call only if Compare Both has budget and a spare call. Quick has none. PDFs always use local processing.')
             consent=gr.Checkbox(label='I have permission to use these materials. Gemini reviews send text, excerpts, column names and aggregates to Google. Selected indexes receive search queries. Calls may incur fees.')
             with gr.Row():
                 start=gr.Button('Start investigation',variant='primary')
@@ -317,8 +349,16 @@ def build():
             with gr.Tab('Benchmark'):
                 gr.Markdown('Select Compare Both. One independent prompt vs. sequential specialists using the same final evidence pool. Budgets differ. Times exclude initial retrieval. No quality scores are inferred.')
                 bench=gr.HTML()
-            with gr.Tab('Report'): files=gr.File(file_count='multiple',interactive=False)
-            event=start.click(launch_review,[text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price],[graph,output,refs,log,bench,files],api_name="investigate",show_api=False)
+            with gr.Tab('Report'):
+                gr.Markdown('Download all reports or inspect a PDF below. Preview shows up to 12 pages. No extra Gemini calls.')
+                files=gr.File(file_count='multiple',interactive=False)
+                paths=gr.State(None)
+                kind=gr.Radio(reporting.KINDS,value='Executive',label='PDF preview')
+                show=gr.Button('Preview PDF')
+                gallery=gr.Gallery(label='Pages',columns=2,object_fit='contain',height=650,interactive=False)
+                show.click(reporting.preview,[paths,kind],gallery,api_name=False)
+                kind.change(lambda: [],None,gallery,api_name=False)
+            event=start.click(submit,[text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price,advanced],[graph,output,refs,log,bench,files,paths,gallery],api_name="investigate",show_api=False)
             cancel.click(None,cancels=[event])
         with gr.Tab('How it works'):
             gr.Markdown('The controller routes your materials. Open a role card during a review to read its assignment. These are the actual Python instructions and functions.')

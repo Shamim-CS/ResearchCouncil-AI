@@ -33,7 +33,7 @@ class StudioTests(unittest.TestCase):
                     self.assertEqual('General' in r['reviews'],mode in ('Compare Both','Single Agent'))
                     self.assertNotIn('FAKE',str(r))
                     self.assertTrue(r['done'])
-                    self.assertEqual(len(display(r)[-1]),2)
+                    self.assertEqual(len(display(r)[-1]),5)
     def test_follow(self):
         def fetch(src,q):return [('Test',[entry(q,2025,'','evidence','')],None)]
         r=list(investigate('abc',[],None,'query',['PubMed'],'Compare Both','gemini-3.5-flash-lite',True,Mock,fetch,depth='Deep'))[-1]
@@ -110,3 +110,30 @@ class Diagnostics(unittest.TestCase):
         self.assertIn('Single Agent',out[3])
         self.assertNotIn('private-value',str(out))
         self.assertTrue(out[-1])
+
+class Reports(unittest.TestCase):
+    def test_pdf_and_evaluator(self):
+        import reporting
+        from studio import investigate, display
+        class Judge(Mock):
+            def __call__(self,role,data):
+                if role=='Evaluator':
+                    assert set(data['committee'])=={'A','B'}
+                x=super().__call__(role,data)
+                x.summary='Pilot study & <comparison> '+('Brier score' if role=='General' else 'OULAD')
+                return x
+        for depth,expected in [('Quick',4),('Standard',7)]:
+            r=list(investigate('Evaluate novelty and dataset','',None,'',[],'Compare Both','gemini-3.5-flash-lite',False,Judge,depth=depth,advanced=True))[-1]
+            self.assertEqual(r['calls'],expected)
+            self.assertEqual('Evaluator' in r['reviews'],depth=='Standard')
+            files=display(r)[-1]
+            self.assertEqual(r['comparison']['markers']['Brier score'][1],'—')
+            self.assertEqual(len(reporting.preview(files,'Executive')),2)
+            for path in files[:3]:
+                with pymupdf.open(path) as doc:
+                    body=' '.join(p.get_text() for p in doc)
+                    self.assertIn('RESEARCHCOUNCIL',body)
+                    self.assertNotIn('dropout',body)
+    def test_unpaired(self):
+        from reporting import analyze
+        self.assertFalse(analyze(dict(reviews={},usage={}))['paired'])

@@ -16,7 +16,7 @@ cell("""import os,sys,tempfile
 os.chdir(tempfile.mkdtemp(prefix='studio-'))
 sys.path.insert(0,os.getcwd())
 os.environ['GRADIO_ANALYTICS_ENABLED']='False'""")
-for f in ['requirements.txt','evidence.py','council.py','studio.py','test_council.py','test_studio.py']:
+for f in ['requirements.txt','evidence.py','council.py','reporting.py','studio.py','test_council.py','test_studio.py']:
     if f=='evidence.py':
         cell('%pip -q install -r requirements.txt')
         cell('## 2 · Collect evidence\nRead extract and audit to see how Python computes facts without asking the model to guess.',True)
@@ -39,7 +39,7 @@ Path('attendance.csv').write_text('week,attendance,quiz\\n1,80,6\\n2,70,5\\n3,95
 from google.colab import files
 # Optional sample download
 # files.download('attendance.csv')""")
-cell('## 7 · Launch\nOpen the share link. For Gemini troubleshooting expand Connection check. Its optional test uses one small model call. Choose Quick (5 papers, 4 calls, no feedback, USD 0.03 target), Standard (10, 7, 1, USD 0.08) or Deep (25, 12, 2, USD 0.20). Targets are estimates per submission. To start without a key, choose Tools only, select Crossref and enter public search terms such as “formative feedback”. For comparison choose Compare Both. Open How it works to inspect the code.',True)
+cell('## 7 · Launch\nOpen the share link. For Gemini troubleshooting expand Connection check. Its optional test uses one small model call. Choose Quick (5 papers, 4 calls, no feedback, USD 0.03 target), Standard (10, 7, 1, USD 0.08) or Deep (25, 12, 2, USD 0.20). Targets are estimates per submission. To start without a key, choose Tools only, select Crossref and enter public search terms such as “formative feedback”. For comparison choose Compare Both. Open Report to preview or download three local PDFs. Optional AI comparison uses one spare call in Compare Both. Open How it works to inspect the code.',True)
 cell("""import secrets,studio
 password=secrets.token_urlsafe(18)
 print('Username: researcher   Temporary password:', password)

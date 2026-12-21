@@ -97,3 +97,14 @@ For an empirical study hold out proposals, freeze packets, rotate run order, add
 ## Privacy and reliability
 
 Only use permitted nonsensitive materials. The runtime receives uploads. Gemini receives the task, selected excerpts, aggregate statistics and column names. Indexes receive search terms and any enabled follow-up query. A generated query can disclose input details. Use Tools only without providers for file processing without external research calls. Colab still runs remotely. Shared links are temporary public endpoints with password protection. Anyone with access may spend quota. Do not save notebook outputs containing credentials. Stop may not cancel an already submitted request. Use demo.close() and disconnect/delete the runtime after use. Remove local temporary exports when done.
+
+## Reports and benchmark
+Open Report after an investigation. Select Executive, Scientific or Technical and press Preview PDF. Preview renders the first twelve pages locally in the runtime. Download the PDF for all pages. Review.txt and Evidence.json remain available. Each PDF is created from that run. No additional model request is required. An incomplete run may have fewer results.
+
+- Executive summarizes the question, total cost, comparative bars and final answers. Long text is condensed.
+- Scientific includes full reviews, topic mentions, quoted fragments, evidence IDs and links where available. Compare the final General and Chair outputs separately from intermediate specialist work.
+- Technical lists activity and per-call usage. A dash means missing or inapplicable. The budget is an estimate.
+
+Benchmark ratios divide council values by single values. Times exclude initial shared retrieval. English terms are matched locally against final summaries, findings and actions. The overlap section is a keyword aid, not a semantic or factual judgment. It cannot establish how many contributions were delivered. No human expert grades are generated.
+
+Optional AI comparison is off by default. Under Compare Both it asks the selected Gemini model to critique two randomly ordered final answers and the evidence. The role labels are withheld during evaluation. Content can still reveal origin. A/B mapping and evaluator usage are recorded separately. It takes one additional generation only if a spare call and estimated funds remain. Quick uses all four calls. Standard may have no spare call. Deep offers more room. Failed or skipped evaluations are visible in Activity. Cost totals include the evaluation. The two comparison columns exclude it.
