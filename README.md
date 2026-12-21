@@ -1,4 +1,7 @@
 # ResearchCouncil AI
+[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/main/Studio.ipynb) · [Studio guide](STUDIO.md)
+
+## Original pilot
 [Open in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/main/ResearchCouncil_AI.ipynb)
 
 
