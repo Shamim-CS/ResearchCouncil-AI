@@ -1,12 +1,12 @@
 # ResearchCouncil AI · Studio
-[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/main/Studio.ipynb) · [Notebook source](Studio.ipynb) · [Original pilot](ResearchCouncil_AI.ipynb)
-## Studio 4 · live walkthrough
+[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-live-v4/Studio.ipynb) · [Notebook source](Studio.ipynb) · [Original pilot](ResearchCouncil_AI.ipynb)
+## Live V3.3 interface · walkthrough
 
-Run Studio.ipynb in a fresh Colab session. For a free functional check, select Tools only, leave indexes empty and press **Load fictional dataset and audit question**. Review the consent text and start. Expect 1 late row out of 6, 1 shared subject and a 50 percentage point recall gap. No Gemini key is needed for this check.
+Run Studio.ipynb in a fresh Colab session. For a free functional check, select Tools only, leave indexes empty and press **Try a dataset · no key**. Review the consent text and start. Expect 1 late row out of 6, 1 shared subject and a 50 percentage point recall gap. No Gemini key is needed for this check.
 
 For literature, select arXiv and enter a public keyword query. The Python search controller sends the query, parses Atom, ranks and deduplicates records. The activity view reports each provider as it returns. A failed search does not establish an absence of research. Only the adversarial review can initiate an optional follow-up query. No simulation records are used as fallback.
 
-For a scored review select Compare Both, Deep, enable the blind judge and disable follow-up searches. Deep leaves more call capacity for evaluation, particularly with datasets. After completion, open Blind review and vote before inspecting named reviews. Benchmark shows five AI ratings, each from 0 to 5. The judge sees randomly ordered answers, proposal and evidence in a separate call to the same model. Its judgment can be biased. A missing or invalid rubric produces no score graph. The audience ballot is local to the session. The PDF includes the rubric when available.
+For a scored review select Compare Both, Deep, enable the blind judge under Advanced settings and disable follow-up searches. Deep leaves more call capacity for evaluation, particularly with datasets. After completion, open Blind review and vote before inspecting named reviews. Quality verdict shows five AI ratings, each from 0 to 5. The judge sees randomly ordered answers, proposal and evidence in a separate call to the same model. Its judgment can be biased. A missing or invalid rubric produces no score graph. The audience ballot is local to the session. The PDF includes the rubric when available.
 
 ### Local dataset tools
 
@@ -14,20 +14,26 @@ Use CSV or the first XLSX sheet. Headers must match the following names. The con
 
 Council only adds CHECKS to specialist and judge evidence and excludes it from General. Both systems supplies it to both. Off skips custom checks. All modes keep basic aggregate profiling. The Python controller routes the calculations. This is a workflow comparison. It does not establish the causal effect of agent count.
 
-Live Studio uses Gradio status cards and an event history. The animated V3.3 network is a separate replay with editable examples. Its scores and simulated actions are independent of the live run. Direct arXiv requests in the HTML demo require explicit search. Its sample values do not come from uploaded datasets.
+### Interface and events
+
+Studio.ipynb launches bridge.py. The Gradio login opens Live.html through the authenticated studio-live route. The browser posts inputs and selected settings to studio-run. Python streams progress from studio.investigate as newline-delimited JSON. Final reports are returned to the tab. Download before starting another investigation or refreshing. One investigation runs at a time.
+
+Live investigation uses the V3.3 network and guided view. Python controls routing, parallel literature searches and automatic data checks. The application converts recorded actions into handoffs on the canvas. Playback can trail the server. Pause, step and replay affect only the visualization and cannot cancel spending. Turn on the side panel to see requests, results and memory. Code snippets illustrate how calls work. The run uses the Python files in the notebook.
+
+Quality verdict, Blind review, Report and Logs and cost read the current investigation. The five equal-weight rubric ratings replace the prototype’s eight illustrative criteria. The audience vote is stored only in the current tab. Report includes links to the sources and local PDF exports. Simulation.html remains available separately as the offline demonstration. It is never loaded into the live run.
 
 ## First run
 
 Sign in to GitHub through Colab if asked. Alternatively download Studio.ipynb from GitHub and upload to Colab. Use a fresh CPU runtime. Add GEMINI_API_KEY in Secrets and enable notebook access for Gemini reviews. Set the model ID in Settings to one available to your account. Run all, then open the share link with the temporary researcher login. No GPU is needed.
 
-Try **Tools only**, select Crossref and enter public terms such as “peer feedback higher education”. Confirm the sharing notice and start. Open Evidence for bibliographic records and Activity for provider status. With a key, enter a proposal and select **Compare Both**. Inspect each role in Reviews, then read the Benchmark alongside the evidence. Use Report to download both files before stopping. If a provider fails, try another provider or retry later. For permission or model errors check the secret, model ID and quota. If pip requests a restart, restart and rerun the notebook.
+Try **Tools only**, select Crossref and enter public terms such as “peer feedback higher education”. Confirm the sharing notice and start. Open Report for records and Logs and cost for provider status. With a key, enter a proposal and select **Compare Both**. Read the answers in Blind review, then inspect Quality verdict and Report. Use Report to download both files before stopping. If a provider fails, try another provider or retry later. For permission or model errors check the secret, model ID and quota. If pip requests a restart, restart and rerun the notebook.
 
 Local alternative with Python 3.11 or 3.12 in a fresh virtual environment
 
 ```sh
 python -m pip install -r requirements.txt
 python -m unittest -q
-python studio.py
+python bridge.py
 ```
 
 Supply GEMINI_API_KEY through your local environment. Keep it out of source files. Run python build_studio.py after any code or simulation edits. The notebook contains all required project files.
@@ -122,4 +128,4 @@ Open Report after an investigation. Select Executive, Scientific or Technical an
 
 Benchmark ratios divide council values by single values. Times exclude initial shared retrieval. English terms are matched locally against final summaries, findings and actions. The overlap section is a keyword aid, not a semantic or factual judgment. It cannot establish how many contributions were delivered. No human expert grades are generated.
 
-Optional AI comparison is off by default. Under Compare Both it asks the selected Gemini model to critique two randomly ordered final answers and the evidence. The role labels are withheld during evaluation. Content can still reveal origin. A/B mapping and evaluator usage are recorded separately. It takes one additional generation only if a spare call and estimated funds remain. Quick uses all four calls. Standard may have no spare call. Deep offers more room. Failed or skipped evaluations are visible in Activity. Cost totals include the evaluation. The two comparison columns exclude it.
+The judge is enabled by default in the Live interface. Under Compare Both it asks the selected Gemini model to critique two randomly ordered final answers and the evidence. The role labels are withheld during evaluation. Content can still reveal origin. A/B mapping and evaluator usage are recorded separately. It takes one additional generation only if a spare call and estimated funds remain. Quick uses all four calls. Standard may have no spare call. Deep offers more room. Failed or skipped evaluations are visible in Activity. Cost totals include the evaluation. The two comparison columns exclude it.
