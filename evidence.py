@@ -2,7 +2,7 @@
 import os, re, json, sqlite3, zipfile
 from pathlib import Path
 from urllib.parse import quote
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 from defusedxml import ElementTree as ET
 import pandas as pd
@@ -78,7 +78,9 @@ def collect(sources,q):
         except Exception as e:
             return s,[],str(getattr(getattr(e,'response',None),'status_code',type(e).__name__))
     with ThreadPoolExecutor(5) as pool:
-        return list(pool.map(one,sources))
+        jobs=[pool.submit(one,s) for s in sources]
+        for job in as_completed(jobs):
+            yield job.result()
 
 
 class Library:
@@ -126,7 +128,7 @@ def extract(files):
     return pages
 
 
-def audit(path):
+def audit(path,include_frame=False):
     if not path:
         return {}
     if Path(path).stat().st_size>8_000_000:
@@ -135,9 +137,9 @@ def audit(path):
         with zipfile.ZipFile(path) as z:
             if sum(i.file_size for i in z.infolist())>50_000_000:
                 raise ValueError('Workbook too large when unpacked.')
-        df=pd.read_excel(path,nrows=10001,engine='openpyxl')
+        df=pd.read_excel(path,dtype={"subject_id":"string"},nrows=10001,engine='openpyxl')
     else:
-        df=pd.read_csv(path,nrows=10001,compression=None)
+        df=pd.read_csv(path,dtype={"subject_id":"string"},nrows=10001,compression=None)
     if len(df)>10000 or len(df.columns)>100:
         raise ValueError('Limit the first sheet to 10,000 rows and 100 columns.')
     result={'rows':len(df),'duplicates':int(df.duplicated().sum()),'missing':df.isna().sum().to_dict(),
@@ -151,4 +153,5 @@ def audit(path):
         if len(pair)>=3 and pair.nunique().min()>1:
             result['first_two_numeric_spearman']=dict(columns=list(map(str,pair.columns)),n=len(pair),
                 rho=round(float(spearmanr(pair.iloc[:,0],pair.iloc[:,1]).statistic),4))
-    return json.loads(json.dumps(result,default=str))
+    clean_result=json.loads(json.dumps(result,default=str))
+    return (clean_result,df) if include_frame else clean_result

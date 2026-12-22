@@ -170,6 +170,10 @@ def pdf(r,kind,path):
     if kind=='Executive':
         title('Investigation brief')
         add(para(short(r['task'],360)))
+        if r.get('scores'):
+            heading('Blind rubric   /   0 to 5')
+            add(grid(['Criterion','Single','Council'],[[k,*map(str,v)] for k,v in r['scores'].items()],[190,157,157]))
+        add(para(r.get('access',''),9))
         heading('Resource use')
         performance()
         add(para(a['verdict'],10,True))
@@ -197,6 +201,9 @@ def pdf(r,kind,path):
         add(para(NOTE,9,False,GREY))
     elif kind=='Scientific':
         title('Scientific review')
+        if r.get('checks'):
+            heading(r['access'])
+            for name,detail in r['checks'].items():add(para(name+' - '+detail))
         heading('Original request')
         add(para(r['task']))
         heading('Comparison')

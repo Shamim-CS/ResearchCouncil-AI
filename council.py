@@ -26,6 +26,17 @@ class Review(BaseModel):
     query:str
 
 
+class Scores(BaseModel):
+    grounding:int
+    rigor:int
+    coverage:int
+    practicality:int
+    clarity:int
+
+class Assessment(Review):
+    A:Scores
+    B:Scores
+
 class Gemini:
     def __init__(self,model):
         from google import genai
@@ -50,10 +61,17 @@ Metadata alone cannot support claims about study methods, findings or novelty.
 Mark all proposed extensions as hypotheses. No acceptance probabilities.
 Only Challenge may return a query, a short generic public academic search phrase
 without personal details or unpublished titles, or empty if unnecessary. Otherwise query is empty."""
+        schema=Assessment if role=='Evaluator' else Review
+        if role=='Evaluator':
+            instructions+=""" For A and B independently rate each rubric field with integers 0 through 5.
+0 means missing or contradicted, 3 adequate with important gaps, 5 specific and fully supported.
+Evaluate grounding against supplied material, rigor of design, coverage of the request,
+feasibility of recommendations and clarity. Explain key score differences with examples.
+Use only the structured fields for ratings. An explicit limit on unsupported claims is appropriate."""
         self.calls+=1
         r=self.client.models.generate_content(model=self.model,contents=json.dumps(data,ensure_ascii=False),
             config={'system_instruction':instructions,'response_mime_type':'application/json',
-                    'response_schema':Review,'max_output_tokens':4096})
+                    'response_schema':schema,'max_output_tokens':4096})
         usage=r.usage_metadata
         self.last_input=getattr(usage,'prompt_token_count',None)
         self.last_output=getattr(usage,'candidates_token_count',None)
@@ -65,7 +83,7 @@ without personal details or unpublished titles, or empty if unnecessary. Otherwi
             raise ValueError('Gemini reached its output limit. Try Quick or shorten the proposal.')
         if not candidates or not r.text:
             raise ValueError('Gemini returned no usable text. Check the prompt and model settings.')
-        return Review.model_validate_json(r.text)
+        return schema.model_validate_json(r.text)
 
 
 def context(topic,pages,stats,papers,limit=10):

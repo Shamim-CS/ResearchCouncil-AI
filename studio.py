@@ -2,7 +2,7 @@
 import json, os, tempfile, time
 from pathlib import Path
 from html import escape
-import reporting, secrets
+import reporting, secrets, live
 from evidence import PROVIDERS, Library, collect, extract, audit
 from council import Gemini, context, report, ROLES
 
@@ -20,7 +20,7 @@ def estimate(prompt,output,rates):
     return round((prompt*rates[0]+output*rates[1])/1_000_000,9)
 
 def investigate(text, pdfs, dataset, query, providers, mode, model, follow, factory=Gemini, fetch=collect,
-                depth='Standard', input_price=None, output_price=None,advanced=False):
+                depth='Standard', input_price=None, output_price=None,advanced=False,scope="Council only"):
     import math
     if depth not in DEPTHS: raise ValueError('Unknown research depth.')
     limits=DEPTHS[depth]
@@ -43,6 +43,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         raise ValueError('Choose a Gemini model.')
     if mode=='Tools only' and not (pdfs or dataset or providers):
         raise ValueError('Tools only needs a file or public search. Choose a model mode to review text alone.')
+    if scope not in live.SCOPE: raise ValueError('Unknown tool access.')
     start=time.monotonic()
     routes=[k for k,v in zip(['Idea','Documents','Data'],[text,pdfs,dataset]) if v]
     roles=(['Literature','Novelty','Methods'] if text or pdfs or providers else ['Methods'])
@@ -58,17 +59,34 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
            reviews={},audit={},events=[],calls=0,tokens=0,papers=[],evidence={},usage={},active='',done=False)
     r.update(depth=depth,limits=limits,rates_per_million=rates,rounds=0,ledger=[],
              estimated_usd=0.0,remaining_usd=limits['budget'],partial=False)
+    r.update(tools={},judge_requested=advanced and mode=='Compare Both',checks={},access='No custom checks applied')
     def event(msg,active=''):
         r['active']=active
         r['events'].append(f'{time.monotonic()-start:.1f}s  '+msg)
         return json.loads(json.dumps(r,default=str))
     yield event('Controller → '+' + '.join(routes))
+    if pdfs:
+        r['tools']['PDF reader']='Running'
+        yield event('Document orchestrator → PDF reader')
     pages=extract(pdfs) if pdfs else []
     if pdfs:
         if not any(t for _,t in pages): raise ValueError('No PDF text. Use a searchable PDF.')
+        r['tools']['PDF reader']=str(len(pages))+' pages'
         yield event(f'Documents • {len(pages)} pages indexed')
     if dataset:
-        r['audit']=audit(dataset)
+        r['tools']['Dataset profiler']='Running'
+        yield event('Data orchestrator → inspect uploaded table')
+        r['audit'],frame=audit(dataset,include_frame=True)
+        r['tools']['Dataset profiler']=str(len(frame))+' rows'
+        if scope!='Off' and (mode!='Single Agent' or scope=='Both systems'):
+            yield event('Data orchestrator → check compatible columns')
+            for tool,detail in live.checks(frame):
+                r['access']='Local checks only' if mode=='Tools only' else 'Custom checks · '+scope
+                r['tools'][tool]='Complete'
+                r['checks'][tool]=detail
+                yield event(tool+' → '+detail)
+            if not r['checks']: yield event('No compatible custom checks. See the required column names.')
+        del frame
         yield event(f"Data • {r['audit']['rows']} rows checked")
     topic=text or ('Review the supplied papers and identify testable extensions.' if pdfs else
                    'Audit dataset suitability and suggest research questions. Do not assume a target.')
@@ -77,7 +95,11 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     lib=Library()
     previous_ids=set()
     def lookup(q):
+        if providers:
+            r['tools'].update(dict.fromkeys(providers,'Running'))
+            yield event(('Adversarial Reviewer' if r['rounds'] else 'Search controller')+' → '+', '.join(providers)+' • '+q)
         for provider,items,error in (fetch(providers,q) if providers else []):
+            r['tools'][provider]='Unavailable' if error else str(len(items))+' records'
             for item in items: lib.add(provider,item)
             yield event(provider+' • '+('unavailable' if error else str(len(items))+' records'))
         ranking=text or q or topic
@@ -91,6 +113,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         previous_ids.update(by_id)
         r['papers']=[by_id[i] for i in order[:limits['papers']-reserve]]
         r['evidence']=context(ranking,pages,r['audit'],r['papers'],limits['papers'])
+        if r['checks']: r['evidence']['CHECKS']=r['checks']
         yield event(f"Shared evidence • {len(r['evidence'])} entries • "+(q if providers else 'external search off'))
     yield from lookup(query)
     if not r['papers']: yield event('No external records. Novelty remains unverified.')
@@ -102,7 +125,9 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         while queue:
             role=queue.pop(0)
             prior={} if role in ('General','Methods','Statistics','Literature') else r['reviews'].copy()
-            packet=dict(proposal=topic,evidence=r['evidence'],committee=prior)
+            evidence=r['evidence'].copy()
+            if role=='General' and scope=='Council only': evidence.pop('CHECKS',None)
+            packet=dict(proposal=topic,evidence=evidence,committee=prior)
             if role=='Evaluator':
                 pair=['General','Chair']
                 secrets.SystemRandom().shuffle(pair)
@@ -122,6 +147,11 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             yield event(f'Running • {NAMES[role]} • projected ${forecast:.5f}',role)
             previous=client.tokens
             result=client(role,packet)
+            if role=='Evaluator' and hasattr(result,'A'):
+                by_role={key:getattr(result,letter).model_dump() for key,letter in zip(pair,'AB')}
+                scores={k.capitalize():[by_role[key][k] for key in ('General','Chair')] for k in by_role['General']}
+                if all(0<=v<=5 for values in scores.values() for v in values): r['scores']=scores
+                else: yield event('Invalid rubric scores omitted')
             total=client.tokens-previous
             prompt=getattr(client,'last_input',None)
             output=getattr(client,'last_output',None)
@@ -139,7 +169,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             r['remaining_usd']=max(0,round(limits['budget']-r['estimated_usd'],9))
             checked=[]
             for item in result.findings:
-                if set(item.sources)<=set(r['evidence']): checked.append(item.model_dump())
+                if set(item.sources)<=set(evidence): checked.append(item.model_dump())
                 else: yield event(role+' • omitted finding with invalid source ID')
             r['reviews'][role]=dict(summary=result.summary,findings=checked)
             r['usage'][label]=dict(seconds=round(time.monotonic()-started,2),calls=client.calls,tokens=client.tokens or None,
@@ -147,6 +177,8 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             r['calls']=len(r['ledger'])
             r['tokens']=sum(v['tokens'] or 0 for v in r['usage'].values())
             yield event('Completed • '+NAMES[role])
+            if role not in ('General','Evaluator','Chair'):
+                yield event(NAMES[role]+' → Council memory • '+str(len(checked))+' findings')
             q=result.query.strip()[:120]
             if (role=='Challenge' and follow and providers and q and q.casefold() not in seen
                     and r['rounds']<limits['rounds'] and r['remaining_usd']>0):
@@ -182,7 +214,7 @@ def dashboard(r):
         for row in r['ledger']:
             meter+=f'''<p><b>{NAMES[row["role"]]}</b> · input {row["input"] if row["input"] is not None else "—"} · response {row["output"] if row["output"] is not None else "—"} · thinking {row["thinking"] if row["thinking"] is not None else "—"} · ${row["estimated_usd"]:.5f}</p>'''
         meter+='</details>'
-    return meter+'<div class="rc"><small>MASTER CONTROLLER</small><h2>'+escape(' + '.join(r['routes']))+'</h2><p>'+str(len(r['papers']))+' records · '+str(len(r['evidence']))+' evidence entries · '+str(r['calls'])+' model calls</p><div class="rcgrid">'+''.join(map(card,r['roles']))+'</div><p>'+escape(r['events'][-1])+'</p></div>'
+    return live.trace(r)+meter+'<div class="rc"><small>MASTER CONTROLLER</small><h2>'+escape(' + '.join(r['routes']))+'</h2><p>'+str(len(r['papers']))+' records · '+str(len(r['evidence']))+' evidence entries · '+str(r['calls'])+' model calls</p><div class="rcgrid">'+''.join(map(card,r['roles']))+'</div><p>'+escape(r['events'][-1])+'</p></div>'
 
 def review_html(r,keys):
     out=''
@@ -200,7 +232,7 @@ def display(r):
     if r['mode']=='Compare Both':
         for label,key in [('Single','General'),('Council','Chair')]:
             u=r['usage'].get(label,{})
-            compare+=f'<div><b>{label}</b><p>{u.get("calls","—")} calls · {u.get("tokens") or "—"} tokens · ${u.get('usd',0):.5f} estimated · {u.get("seconds","—")} s</p>'+review_html(r,[key])+'</div>'
+            compare+=f'<div><b>{label}</b><p>{u.get("calls","—")} calls · {u.get("tokens") or "—"} tokens · ${u.get("usd",0):.5f} estimated · {u.get("seconds","—")} s</p>'+review_html(r,[key])+'</div>'
         compare='<div class="rcgrid">'+compare+'</div>'
     files=[]
     if r['done']:
@@ -208,7 +240,7 @@ def display(r):
         r['generated']=reporting.datetime.now(reporting.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
         r['comparison']=reporting.analyze(r)
         if r['mode']=='Compare Both':
-            compare=reporting.benchmark(r)+compare
+            compare=live.quality(r)+compare+reporting.benchmark(r)
             if 'Evaluator' in r['reviews']: compare+=review_html(r,['Evaluator'])
         for kind in reporting.KINDS:
             path=folder/(kind+'.pdf')
@@ -271,12 +303,12 @@ def check_connection(model):
     except Exception as exc:
         return diagnostic(exc)
 
-def launch_review(text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price,advanced=False):
+def launch_review(text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price,advanced=False,scope='Council only'):
     import gradio as gr
     if not consent: raise gr.Error('Review the sharing notice before starting.')
     frame=None
     try:
-        for frame in investigate(text,pdfs,dataset,query,providers,mode,model,follow,depth=depth,input_price=input_price,output_price=output_price,advanced=advanced):
+        for frame in investigate(text,pdfs,dataset,query,providers,mode,model,follow,depth=depth,input_price=input_price,output_price=output_price,advanced=advanced,scope=scope):
             yield display(frame)
     except Exception as exc:
         stage='Input checks'
@@ -298,20 +330,25 @@ def launch_review(text,pdfs,dataset,query,providers,mode,model,follow,consent,de
 
 def submit(*args):
     for parts in launch_review(*args):
-        yield (*parts,parts[-1],[])
+        ballot,key='',''
+        if parts[-1]:
+            saved=Path(parts[-1][-1])
+            if saved.name=='Evidence.json':
+                ballot,key=live.blind(json.loads(saved.read_text(encoding='utf8')))
+        yield (*parts,parts[-1],[],ballot,key,None,'')
 
 CSS="""
 .gradio-container{max-width:1320px!important}
-.rc{background:#fcfbf7;color:#202822;border:1px solid #dddcd4;border-radius:14px;padding:18px;margin:8px 0;overflow-wrap:anywhere}
+.rc{background:#f5f7ff;color:#202822;border:1px solid #dddcd4;border-radius:14px;padding:18px;margin:8px 0;overflow-wrap:anywhere}
 .rc p,.rc b,.rc h2{color:#202822!important}.rc small{color:#19645b;font-weight:700;letter-spacing:.05em}
 .rcgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .rcnode{padding:12px;border:1px solid #dddcd4;border-radius:10px;background:white}
-.rcnode.Complete{background:#def1ea}.rcnode.Running{border:2px solid #1d6b62;background:#fbf1dc}
+.rcnode.Running{box-shadow:0 0 0 3px #dcd7ff}.rcnode.Complete{background:#def1ea}.rcnode.Running{border:2px solid #1d6b62;background:#fbf1dc}
 """
 def build():
     import gradio as gr
     with gr.Blocks(css=CSS,title='ResearchCouncil AI • Studio',delete_cache=(3600,3600)) as demo:
-        gr.HTML('<div class="rc"><small>RESEARCHCOUNCIL AI / STUDIO</small><h2>What would you like to investigate?</h2>Start with any combination of a question, papers and data.</div>')
+        gr.HTML('<div class="rc"><small>RESEARCHCOUNCIL AI / STUDIO</small><h2>What would you like to investigate?</h2>Live Studio 4 · Start with any combination of a question, papers and data.</div>')
         with gr.Tab('Research workspace'):
             depth=gr.Radio(list(DEPTHS),value='Standard',label='Research depth',
                 info='Papers / Gemini calls / feedback rounds / USD target · Quick 5/4/0/$0.03 · Standard 10/7/1/$0.08 · Deep 25/12/2/$0.20')
@@ -324,6 +361,11 @@ def build():
             with gr.Row():
                 query=gr.Textbox(label='Public search terms • required only for search')
                 providers=gr.CheckboxGroup(PROVIDERS,value=[],label='Search indexes')
+            with gr.Accordion('Custom tools · timing, split overlap and recall',open=True):
+                scope=gr.Radio(live.SCOPE,value=live.SCOPE[0],label='Who receives the additional results?')
+                gr.Markdown('Use **Both systems** to compare collaboration with matched tools. Council only changes both the workflow and the information available. Required column names are case-sensitive. Use hours_from_cutoff for timing, subject_id and split (train/test) for overlap, and split, group, actual and predicted (0/1) for test recall. Only aggregates go to Gemini.')
+                sample=gr.Button('Load fictional dataset and audit question')
+                sample.click(live.example,None,[text,dataset],api_name=False)
             with gr.Accordion('Model and review settings',open=False):
                 model=gr.Textbox(label='Gemini model ID',value=os.getenv('GEMINI_MODEL','gemini-3.5-flash-lite'))
                 gr.Markdown('Flash-Lite 3.5 uses $0.30 input and $2.50 output per million tokens. For other models enter their rates below.')
@@ -335,19 +377,27 @@ def build():
                 check=gr.Button('Test Gemini connection')
                 status=gr.Textbox(label='Connection result',interactive=False)
                 check.click(check_connection,model,status,api_name=False)
-            advanced=gr.Checkbox(label='Optional AI comparison · one more Gemini call only if Compare Both has budget and a spare call. Quick has none. PDFs always use local processing.')
+            advanced=gr.Checkbox(label='Blind quality judge · one more Gemini call only if Compare Both has budget and a spare call. Quick has none. PDFs always use local processing.')
             consent=gr.Checkbox(label='I have permission to use these materials. Gemini reviews send text, excerpts, column names and aggregates to Google. Selected indexes receive search queries. Calls may incur fees.')
             with gr.Row():
                 start=gr.Button('Start investigation',variant='primary')
                 cancel=gr.Button('Stop')
-            graph=gr.HTML()
+            graph=gr.HTML('<div class="rc"><b>Live investigation</b> · Start to see tool requests, evidence and agent handoffs.</div>')
+            with gr.Tab('Blind review'):
+                gr.Markdown('Compare Both · Read the final answers before opening Reviews or Benchmark. This local ballot is independent of the AI judge.')
+                ballot=gr.HTML()
+                key=gr.State('')
+                vote=gr.Radio(['A','B','Tie','Insufficient evidence'],label='Which answer gives a more useful review?')
+                reveal=gr.Button('Reveal identities')
+                answer=gr.Textbox(label='Audience decision',interactive=False)
+                reveal.click(live.reveal,[vote,key],answer,api_name=False)
             with gr.Tab('Reviews'):
                 gr.Markdown('IDs identify supplied evidence. Verify support manually.')
                 output=gr.HTML()
             with gr.Tab('Evidence'): refs=gr.JSON()
             with gr.Tab('Activity'): log=gr.Textbox(lines=12,interactive=False)
             with gr.Tab('Benchmark'):
-                gr.Markdown('Select Compare Both. One independent prompt vs. sequential specialists using the same final evidence pool. Budgets differ. Times exclude initial retrieval. No quality scores are inferred.')
+                gr.Markdown('Select Compare Both. One independent prompt vs. sequential specialists using the final literature pool and selected custom tool access. Budgets differ. Times exclude initial retrieval. No quality scores are inferred.')
                 bench=gr.HTML()
             with gr.Tab('Report'):
                 gr.Markdown('Download all reports or inspect a PDF below. Preview shows up to 12 pages. No extra Gemini calls.')
@@ -358,12 +408,12 @@ def build():
                 gallery=gr.Gallery(label='Pages',columns=2,object_fit='contain',height=650,interactive=False)
                 show.click(reporting.preview,[paths,kind],gallery,api_name=False)
                 kind.change(lambda: [],None,gallery,api_name=False)
-            event=start.click(submit,[text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price,advanced],[graph,output,refs,log,bench,files,paths,gallery],api_name="investigate",show_api=False)
+            event=start.click(submit,[text,pdfs,dataset,query,providers,mode,model,follow,consent,depth,input_price,output_price,advanced,scope],[graph,output,refs,log,bench,files,paths,gallery,ballot,key,vote,answer],api_name="investigate",show_api=False)
             cancel.click(None,cancels=[event])
         with gr.Tab('How it works'):
             gr.Markdown('The controller routes your materials. Open a role card during a review to read its assignment. These are the actual Python instructions and functions.')
             import inspect
-            for title,source in [('Specialist prompts',json.dumps(ROLES,indent=2)),('Search and handoffs',inspect.getsource(investigate)),('Evidence selection',inspect.getsource(context)),('Dataset checks',inspect.getsource(audit))]:
+            for title,source in [('Specialist prompts',json.dumps(ROLES,indent=2)),('Search and handoffs',inspect.getsource(investigate)),('Evidence selection',inspect.getsource(context)),('Dataset checks',inspect.getsource(audit)),('Custom tools',inspect.getsource(live.checks))]:
                 with gr.Accordion(title,open=False):
                     gr.Code(value=source,language='python',interactive=False)
         with gr.Tab('Offline simulation'):

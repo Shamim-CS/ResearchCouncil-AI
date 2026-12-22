@@ -1,5 +1,20 @@
 # ResearchCouncil AI · Studio
 [Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/main/Studio.ipynb) · [Notebook source](Studio.ipynb) · [Original pilot](ResearchCouncil_AI.ipynb)
+## Studio 4 · live walkthrough
+
+Run Studio.ipynb in a fresh Colab session. For a free functional check, select Tools only, leave indexes empty and press **Load fictional dataset and audit question**. Review the consent text and start. Expect 1 late row out of 6, 1 shared subject and a 50 percentage point recall gap. No Gemini key is needed for this check.
+
+For literature, select arXiv and enter a public keyword query. The Python search controller sends the query, parses Atom, ranks and deduplicates records. The activity view reports each provider as it returns. A failed search does not establish an absence of research. Only the adversarial review can initiate an optional follow-up query. No simulation records are used as fallback.
+
+For a scored review select Compare Both, Deep, enable the blind judge and disable follow-up searches. Deep leaves more call capacity for evaluation, particularly with datasets. After completion, open Blind review and vote before inspecting named reviews. Benchmark shows five AI ratings, each from 0 to 5. The judge sees randomly ordered answers, proposal and evidence in a separate call to the same model. Its judgment can be biased. A missing or invalid rubric produces no score graph. The audience ballot is local to the session. The PDF includes the rubric when available.
+
+### Local dataset tools
+
+Use CSV or the first XLSX sheet. Headers must match the following names. The controller automatically runs compatible checks. The checks use Python without Gemini. A positive hours_from_cutoff value indicates a row recorded after the chosen prediction time. Use one row per observation. For split overlap, include subject_id and split values train or test. For the recall comparison, use split, group, actual and predicted. The last two fields are binary (0 or 1). Use held-out predictions. The denominator for each group is its actual positive test count. The range is the maximum minus minimum recall among eligible groups. Small counts make this estimate unstable.
+
+Council only adds CHECKS to specialist and judge evidence and excludes it from General. Both systems supplies it to both. Off skips custom checks. All modes keep basic aggregate profiling. The Python controller routes the calculations. This is a workflow comparison. It does not establish the causal effect of agent count.
+
+Live Studio uses Gradio status cards and an event history. The animated V3.3 network is a separate replay with editable examples. Its scores and simulated actions are independent of the live run. Direct arXiv requests in the HTML demo require explicit search. Its sample values do not come from uploaded datasets.
 
 ## First run
 
@@ -86,7 +101,7 @@ In Standard and Deep, Literature and Novelty activate for text, PDFs or selected
 - council.py defines model prompts, response schemas and context selection. The packet includes up to 25 external records depending on depth and eight PDF excerpts. S1 identifies a retrieved record, D1p2 means document 1 page 2, and DATA contains aggregates.
 - studio.py streams progress and displays actual assignments, responses and activity. Expand role cards for their instructions. The How it works tab exposes Python source. Review.txt summarizes the investigation. Evidence.json includes the run log, proposal, evidence, tool statistics and individual responses.
 - PDF input supports four unlocked text-based documents up to 12 MB and 80 pages each. Only the first 2,200 cleaned characters per page are indexed. No OCR. CSV or first-sheet XLSX up to 8 MB, 10,000 rows and 100 columns. Checks include missingness, duplicates, numeric medians and exploratory Spearman correlation for the first two numeric columns when applicable. Associations do not establish causation.
-- Simulation.html is a separate interactive design demonstration. It uses fictional dropout findings even when inputs change. Use the built-in example. Avoid entering real data because the simulation may save input state locally. The live interface uses Gradio components, with no scripted metrics.
+- Simulation.html is a separate interactive design demonstration. It uses illustrative readmission findings even when inputs change. Use the built-in example. Avoid entering real data because the simulation may save input state locally. The live interface uses Gradio components, with no scripted metrics.
 
 ## Evaluating the comparison
 
