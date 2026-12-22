@@ -77,7 +77,7 @@ def analyze(r):
             if x==y=='Mentioned':terms['Shared'].append(n)
             elif x!=y:terms['Single only' if x=='Mentioned' else 'Council only'].append(n)
     if paired:
-        verdict=f"Council / single ratios for cost, tokens and time were {rows[3][3]}, {rows[1][3]} and {rows[2][3]}. The answers share {len(sa&sb)} cited IDs. Scientific superiority remains unassessed."
+        verdict=f"Council / single ratios for cost, tokens and time were {rows[3][3]}, {rows[1][3]} and {rows[2][3]}. The answers share {len(sa&sb)} cited IDs. These ratios do not measure scientific quality."
     else: verdict='No paired verdict. A comparison requires both the Single Agent and Meta-Reviewer to finish.'
     return dict(markers=markers,metrics=rows,topics=topics,paired=paired,verdict=verdict,terms=terms,
                 citations=[cite(sa-sb),cite(sa&sb),cite(sb-sa)] if paired else [],
@@ -130,6 +130,31 @@ class Bars(Flowable):
                 c.setFillColor(colors.HexColor([BLUE,TEAL][i]))
                 c.rect(118,y+5-i*9,370*val/(max(vals) or 1),6,stroke=0,fill=1)
 
+class ScoreBars(Flowable):
+    """Fixed scale for both answers, including zero ratings."""
+    def __init__(self,r):
+        super().__init__()
+        self.r=r
+        self.width,self.height=504,25*len(r['scores'])+24
+
+    def draw(self):
+        c=self.canv
+        c.setFont(BOLD,9)
+        for x,label in [(0,'Dimension'),(146,'Weight'),(208,'Single agent'),(366,'Council')]:
+            c.drawString(x,self.height-12,label)
+        for i,(name,values) in enumerate(self.r['scores'].items()):
+            y=self.height-32-25*i
+            c.setFillColor(colors.HexColor(INK))
+            c.drawString(0,y,name)
+            c.drawString(146,y,str(self.r['weights'][name])+'%')
+            for j,(x,v) in enumerate(zip([208,366],values)):
+                c.setFillColor(colors.HexColor('#E8ECF3'))
+                c.roundRect(x,y-1,102,9,3,stroke=0,fill=1)
+                c.setFillColor(colors.HexColor([TEAL,'#5146D6'][j]))
+                if v:c.roundRect(x,y-1,102*v/5,9,3,stroke=0,fill=1)
+                c.drawString(x+112,y,str(v))
+
+
 def pdf(r,kind,path):
     a=r['comparison']
     story=[]
@@ -141,7 +166,7 @@ def pdf(r,kind,path):
     def performance():
         add(grid(['Metric','Single','Council','Council / single'],a['metrics'],[135,115,115,139]))
         gap()
-        if a['paired']:
+        if a['paired'] and not (kind=='Executive' and r.get('scores')):
             add(para('Blue / upper = Single     •     Teal / lower = Council     •     Each row has its own scale',9,False,GREY))
             add(Bars(r))
         add(para('Group time excludes initial retrieval. Calls and token budgets may differ. Estimates exclude external fees. Missing readings appear as a dash.',9,False,GREY))
@@ -172,11 +197,13 @@ def pdf(r,kind,path):
         add(para(short(r['task'],360)))
         if r.get('scores'):
             heading('Blind rubric   /   0 to 5')
-            add(grid(['Criterion','Single','Council'],[[k,*map(str,v)] for k,v in r['scores'].items()],[190,157,157]))
+            if r.get('totals'):
+                add(para('Weighted points out of 100   /   Single %s    Council %s' % tuple(r['totals'])))
+            add(ScoreBars(r))
         add(para(r.get('access',''),9))
         heading('Resource use')
         performance()
-        add(para(a['verdict'],10,True))
+        if not r.get('scores'):add(para(a['verdict'],10,True))
         add(para(f"Total estimated USD {r['estimated_usd']:.7f} across {r['calls']} calls. {len(r['papers'])} external records retained."))
         if r['partial']:add(para(short(r['events'][-1],140),9,True))
         page()
@@ -201,6 +228,18 @@ def pdf(r,kind,path):
         add(para(NOTE,9,False,GREY))
     elif kind=='Scientific':
         title('Scientific review')
+        if r.get('totals'):
+            heading('Blind assessment   /   '+r['judge_map'])
+            add(para('Single %s    Council %s    /    100. Unscored dimensions excluded from both totals.' % tuple(r['totals'])))
+            for name,values in r['scores'].items():
+                add(para(f"{name} ({r['weights'][name]}%)    Single {values[0]}    Council {values[1]}",10,True))
+                add(para(r['reasons'].get(name,'')))
+            for row in r['contrasts']:
+                heading(row['topic'])
+                add(para(row['explanation']))
+                for key,label in [('General','Single'),('Chair','Council')]:
+                    if row[key]['quote']:add(para(label+'    '+row[key]['quote'],9))
+            page()
         if r.get('checks'):
             heading(r['access'])
             for name,detail in r['checks'].items():add(para(name+' - '+detail))

@@ -4,7 +4,7 @@ from pathlib import Path
 from html import escape
 import reporting, secrets, live
 from evidence import PROVIDERS, Library, collect, extract, audit
-from council import Gemini, context, report, ROLES
+from council import RUBRIC, Gemini, context, report, ROLES
 
 NAMES=dict(Evaluator='Optional AI evaluation',Literature='Literature Researcher',Novelty='Novelty Investigator',
            Methods='Methodology Expert',Statistics='Statistical Analyst',
@@ -135,7 +135,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 packet['committee']={k:r['reviews'][v] for k,v in zip('AB',pair)}
             # Local forecast avoids a separate paid or metered token-count request.
             prompt_guess=600+len(json.dumps(packet,ensure_ascii=False).encode())//3
-            forecast=estimate(prompt_guess,1500,rates)
+            forecast=estimate(prompt_guess,3000 if role=='Evaluator' else 1500,rates)
             if r['calls']>=limits['calls'] or forecast>r['remaining_usd']:
                 if role=='Evaluator':
                     r.pop('judge_map',None)
@@ -150,7 +150,24 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             if role=='Evaluator' and hasattr(result,'A'):
                 by_role={key:getattr(result,letter).model_dump() for key,letter in zip(pair,'AB')}
                 scores={k.capitalize():[by_role[key][k] for key in ('General','Chair')] for k in by_role['General']}
-                if all(0<=v<=5 for values in scores.values() for v in values): r['scores']=scores
+                valid={k:v for k,v in scores.items() if k in RUBRIC and all(0<=x<=5 for x in v)}
+                if valid:
+                    r['scores']=valid
+                    r['weights']={k:RUBRIC[k] for k in valid}
+                    r['totals']=[round(20*sum(v[i]*RUBRIC[k] for k,v in valid.items())/sum(r['weights'].values()),1) for i in range(2)]
+                    r['reasons']=dict(zip(RUBRIC,getattr(result,'reasons',[])))
+                    r['contrasts']=[]
+                    for row in getattr(result,'contrasts',[])[:12]:
+                        if row.kind not in ('requirement','finding','weakness'):continue
+                        record=dict(kind=row.kind,topic=row.topic,explanation=row.explanation)
+                        for key,letter in zip(pair,'ab'):
+                            answer=r['reviews'][key]
+                            original=' '.join([answer['summary']]+[f['observation']+' '+f['action'] for f in answer['findings']])
+                            quote=getattr(row,letter+'_excerpt').strip()
+                            depth=getattr(row,letter+'_depth')
+                            record[key]=dict(depth=depth if 0<=depth<=3 else None,
+                                quote=quote if quote and ' '.join(quote.split()) in ' '.join(original.split()) else '')
+                        r['contrasts'].append(record)
                 else: yield event('Invalid rubric scores omitted')
             total=client.tokens-previous
             prompt=getattr(client,'last_input',None)

@@ -42,6 +42,25 @@ def stream(settings, pdfs, dataset, **deps):
         yield line(error=studio.diagnostic(exc))
 
 
+def render_page(data,page):
+    """One bounded page, held in memory only."""
+    import pymupdf
+    from fastapi.responses import Response
+    try:
+        with pymupdf.open(stream=data,filetype='pdf') as doc:
+            if doc.needs_pass or page<1 or page>len(doc):
+                raise HTTPException(422)
+            p=doc[page-1]
+            scale=min(3,1600/max(1,p.rect.width),2300/max(1,p.rect.height))
+            image=p.get_pixmap(matrix=pymupdf.Matrix(scale,scale),alpha=False)
+            return Response(image.tobytes('png'),media_type='image/png',
+                headers={'X-Page-Count':str(len(doc)),'Cache-Control':'no-store'})
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(422,'This PDF cannot be previewed.') from None
+
+
 def install(app):
     def authorize(request):
         if app.auth is None:
@@ -55,6 +74,18 @@ def install(app):
         authorize(request)
         return HTMLResponse((ROOT/'Live.html').read_text(),headers={'Cache-Control':'no-store',
                             'X-Content-Type-Options':'nosniff'})
+
+    @app.post('/studio-page')
+    async def pdf_page(request:Request, page:int=1):
+        authorize(request)
+        if request.headers.get('x-council')!='live' or request.headers.get('sec-fetch-site','same-origin')!='same-origin':
+            raise HTTPException(403)
+        async with request.form(max_files=1) as form:
+            file=form.get('pdf')
+            if not file or not getattr(file,'size',0) or file.size>20000000:
+                raise HTTPException(413)
+            data=await file.read()
+        return render_page(data,page)
 
     @app.post('/studio-run')
     async def run(request:Request):

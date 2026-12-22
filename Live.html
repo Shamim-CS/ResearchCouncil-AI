@@ -487,7 +487,33 @@ body.present .nd .lb{font-size:14px}body.present .capt .ct{font-size:16px}body.p
 @media(max-width:860px){.canv.split{grid-template-rows:repeat(2,minmax(0,1fr))}.live .race{font-size:11px;gap:4px}.stage>.capt .loop{display:none}}
 @media(max-width:1100px){.live:not(.nopanel){overflow:auto;grid-template-rows:minmax(450px,70vh) 340px}}
 }
-@media screen{.dual{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(350px,100%),1fr));gap:16px}.card p{margin:10px 0}.simdot{background:var(--single)}.card a{color:var(--multi)}} </style>
+@media screen{.dual{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(350px,100%),1fr));gap:16px}.card p{margin:10px 0}.simdot{background:var(--single)}.card a{color:var(--multi)}} 
+#reader{position:fixed;inset:0 0 0 auto;width:min(700px,55vw);background:var(--surface);z-index:2000;display:flex;flex-direction:column;box-shadow:-14px 0 40px #10142633;border-left:1px solid var(--line)}
+#reader.wide{width:100vw}
+#reader header,#readbar,#pageTools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#reader header,#readbar{padding:12px;border-bottom:1px solid var(--line)}
+#docSelect{min-width:130px;flex:1}
+#pageNo{width:58px;border:1px solid var(--line);padding:5px}
+#paperArea{overflow:auto;flex:1;padding:12px;background:#56616f;color:white;text-align:center}
+#paperArea img{margin:auto;display:block;box-shadow:0 5px 24px #1115}
+#reader [hidden],#reader[hidden]{display:none!important}
+.qside,.qmain,.card{overflow-wrap:anywhere;min-width:0}
+.qmain p,.qside p{margin:10px 0;line-height:1.55}
+.qmain h3{margin-top:18px}
+.qside{max-height:78vh;overflow:auto}
+.pick{display:block;text-align:left;width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;margin:9px 0;background:var(--surface2);color:var(--ink)}
+.pick:hover,.pick:focus-visible{border-color:var(--multi)}
+.pair,.hm{display:grid;align-items:center;gap:8px;margin:8px 0;grid-template-columns:minmax(70px,1fr) 25% 25%;font-size:13px}
+.pair{grid-template-columns:90px 1fr 62px}
+.pair div{background:var(--chip);border-radius:5px;overflow:hidden}
+.pair i{display:block;height:15px}
+.heat{border-radius:6px;padding:8px 2px;text-align:center;font-size:12px}
+.reportGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(216px,1fr));gap:12px}
+#pg-report summary{cursor:pointer;padding:9px}
+#pg-report pre{overflow-wrap:anywhere}
+@media(max-width:1100px){.qside{max-height:none}.qlist{position:static}.qi{min-width:168px}.qhead{display:flex;flex-wrap:wrap}.tb{overflow-x:auto}.tb>*{flex-shrink:0}}
+@media(max-width:850px){#reader{width:100vw}.tb-l{display:none}#pdfOpen{order:-1}.blind{display:block}.qmain{padding:10px}}
+</style>
 </head>
 <body>
 <div class="app" id="app">
@@ -505,7 +531,7 @@ body.present .nd .lb{font-size:14px}body.present .capt .ct{font-size:16px}body.p
       <div class="tb-l"><div class="crumb" id="crumb"></div><div class="ttl" id="ttl"></div></div>
       <div class="seg" id="viewMode" title="Explanation level"></div>
       <div class="player" id="player" role="toolbar" aria-label="Playback controls"></div>
-      <button class="ib" id="btnGuide" title="Learning path (G)" aria-label="Learning path"></button>
+      <button class="btn sm" id="pdfOpen" title="Read PDFs · uploaded papers and generated reports">PDFs · 0</button><button class="ib" id="btnGuide" title="Learning path (G)" aria-label="Learning path"></button>
       <button class="ib" id="btnTheme" title="Theme (T)" aria-label="Toggle theme"></button>
       <button class="ib" id="btnPresent" title="Full-screen presentation (P)" aria-label="Presentation mode"></button>
     </header>
@@ -552,7 +578,11 @@ body.present .nd .lb{font-size:14px}body.present .capt .ct{font-size:16px}body.p
 <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast"></div>
 <button class="btn xpres" id="xpres">Exit presentation</button>
-<script>
+<aside id="reader" hidden aria-label="PDF reader">
+<header><strong>PDF reader</strong><select class="select" id="docSelect" aria-label="Select document"></select>
+<button class="btn sm" id="pdfWide">Expand / dock</button><button class="btn sm" id="pdfClose">Close ×</button></header>
+<div id="readbar"><div id="pageTools"><button class="btn sm" id="pagePrev">‹ Prev</button><input type="number" id="pageNo" min="1" aria-label="Page number"><span id="pageMax"></span><button class="btn sm" id="pageNext">Next ›</button><button class="btn sm" id="zoomOut">−</button><span id="pageZoom"></span><button class="btn sm" id="zoomIn">+</button></div><button class="btn sm" id="pageMode">Browser view</button><a id="pdfSave" class="btn sm">Download</a></div>
+<div id="paperArea"></div></aside><script>
 'use strict';
 /* =====================================================================
    DATA LAYER
@@ -759,7 +789,7 @@ SIM.graphs.council.toolRows.push({x0:22,y:86,ids:extra.map(x=>x.id)});
 SIM.graphs.unified = JSON.parse(JSON.stringify(SIM.graphs.council));
 Object.assign(SIM.graphs.unified.nodes, {single:{x:1068,y:150,w:162,h:54,type:'single'},judge:{x:1068,y:600,w:150,h:54,type:'judge'}});
 SIM.graphs.unified.edges.push(['master','single','arc'],['single','judge','side'],['final','judge','v']);
-SIM.memory={}; SIM.docs={}; SIM.rubric=['Grounding','Rigor','Coverage','Practicality','Clarity'].map(name=>({name,w:20}));
+SIM.memory={}; SIM.docs={}; SIM.rubric=['Scientific correctness','Evidence grounding','Novelty analysis','Methodological rigor','Critical thinking','Request fulfillment','Actionability','Clarity'].map((name,i)=>({name,w:[20,15,15,15,10,10,10,5][i]}));
 </script>
 <script>
 'use strict';
@@ -1183,8 +1213,9 @@ const Workspace = {
     $('#wsCnt').textContent = i.text.trim() ? `${i.text.trim().split(/\s+/).length} words` : '';
   },
   drops(){
+    syncPDF();
     const i = S.inputs;
-    const pdf = i.papers.length ? `<div style="display:flex;flex-direction:column;gap:6px">${i.papers.map((p, k) => `<div class="file"><span class="ft" style="background:#c81e4a">PDF</span><div><div class="fn">${esc(p.name)}</div><div class="fs">${Math.max(1, Math.round(p.size / 1024))} KB</div></div><button class="ib sm" data-rm="${k}" aria-label="Remove">${ic('x')}</button></div>`).join('')}</div>` : `<div class="dz" data-pick="pdf">${ic('upload')}<span>Drop PDFs or <u>browse</u></span></div>`;
+    const pdf = i.papers.length ? `<div style="display:flex;flex-direction:column;gap:6px">${i.papers.map((p, k) => `<div class="file"><span class="ft" style="background:#c81e4a">PDF</span><div><div class="fn">${esc(p.name)}</div><div class="fs">${Math.max(1, Math.round(p.size / 1024))} KB</div></div><button class="btn sm" data-doc="${k}">Read</button><button class="ib sm" data-rm="${k}" aria-label="Remove">${ic('x')}</button></div>`).join('')}</div>` : `<div class="dz" data-pick="pdf">${ic('upload')}<span>Drop PDFs or <u>browse</u></span></div>`;
     const data = i.dataset ? `<div class="file"><span class="ft" style="background:#15803d">${i.dataset.kind.toUpperCase()}</span><div><div class="fn">${esc(i.dataset.name)}</div><div class="fs">${Math.max(1, Math.round(i.dataset.size / 1024))} KB</div></div><button class="ib sm" id="rmData" aria-label="Remove">${ic('x')}</button></div>` : `<div class="dz" data-pick="data">${ic('upload')}<span>Drop a CSV or XLSX or <u>browse</u></span></div>`;
     $('#wsDrops').innerHTML = `<div class="drop" id="dPdf"><div class="drop-h"><span class="ico">${ic('file')}</span><div><b>Papers or proposals</b><small>PDF · activates the Document Orchestrator</small></div></div>${pdf}</div>
       <div class="drop" id="dData"><div class="drop-h"><span class="ico">${ic('table')}</span><div><b>Dataset</b><small>CSV or XLSX · activates the Data Orchestrator</small></div></div>${data}</div>`;
@@ -1225,7 +1256,7 @@ const Workspace = {
     const f = flags(), p = plan(f, S.mode), any = f.idea || f.doc || f.data;
     const names = {lit:'Literature',nov:'Novelty',meth:'Methodology',stat:'Statistics',adv:'Adversarial',meta:'Meta-Reviewer'};
     let roles=iRoles();
-    el.innerHTML='<div class="h3">Run plan</div><div class="chips">'+roles.map(k=>'<span>'+k+'</span>').join('')+'</div><p class="small muted">'+(S.mode==='compare'&&S.inputs.judge?'The judge needs a spare call. Choose Deep for a full comparison.':'Only the selected tools and compatible checks run.')+'</p>';
+    el.innerHTML='<div class="h3">Run plan</div><div class="chips">'+roles.map(k=>'<span>'+k+'</span>').join('')+'</div><p class="small muted">'+(S.mode==='compare'&&S.inputs.judge?'The eight-criterion judge needs a spare call. Choose Deep for a full comparison.':'Only the selected tools and compatible checks run.')+'</p>';
     function iRoles(){
       if(S.mode==='tools')return ['Python tools only'];
       if(S.mode==='single')return ['Single agent'];
@@ -1572,7 +1603,7 @@ function ingest(d){
    const dest=a==='meta'?['final']:a==='single'?['final_s']:a==='judge'?[]:['core'];
    pushEvent(a,dest[0]==='core'?'memory_write':'answer',d.msg,summary,{ev:[id],to:dest,set:{[a]:'completed',...Object.fromEntries(dest.filter(x=>x.startsWith('final')).map(x=>[x,'completed']))}});
  }else if(mapped){
-   if(mapped==='judge')pushEvent('judge','judge','Anonymous answers submitted','The judge sees randomized A and B labels.',{to:['final','final_s']});
+   if(mapped==='judge')pushEvent('judge','judge','Anonymous answers submitted','The judge receives anonymized answers and eight weighted criteria.',{to:['final','final_s']});
    else if(mapped!=='single')pushEvent(mapped,'memory_read','Shared evidence → '+agentOf(mapped).name,d.msg);
    pushEvent(mapped,'planning',d.msg,agentOf(mapped).plain||d.msg);
  }else if(!changed&&!d.msg.startsWith('Controller')){
@@ -1592,7 +1623,9 @@ async function startRun(){
  const body=new FormData();
  body.append('settings',JSON.stringify({...opts,mode:S.mode,providers:i.providers,text:i.text,depth:i.depth,follow:i.agentSearch,judge:i.judge}));
  i.papers.forEach(x=>body.append('pdf',x.file));if(i.dataset)body.append('dataset',i.dataset.file);
- downloads.forEach(d=>URL.revokeObjectURL(d.url));downloads=[];finished=null;failure='';tick={};prior={};counter=0;audience=null;query=opts.query;
+ closeReader();runPapers=[...i.papers];Quality.index=0;S.vote.choice=null;
+ for(const [k,p] of pdfLib)if(typeof k==='string'){p.cache?.forEach(url=>URL.revokeObjectURL(url));pdfLib.delete(k)}
+ syncPDF();downloads.forEach(d=>URL.revokeObjectURL(d.url));downloads=[];finished=null;failure='';tick={};prior={};counter=0;audience=null;query=opts.query;
  busy=true;S.ui.pin=null;S.ui.open.clear();S.mem=[];SIM.memory={};
  Engine.reset(true);Object.assign(S.run,{built:true,events:[],playing:true,active:activeFor(S.mode,flags()),flags:flags(),stale:false});
  UI.go('live');
@@ -1611,6 +1644,8 @@ async function startRun(){
       if(!d.final){ingest(d);continue}
       finished=d.final;
       downloads=Object.entries(d.downloads).map(([name,v])=>({name,url:URL.createObjectURL(new Blob([Uint8Array.from(atob(v),c=>c.charCodeAt(0))],{type:name.endsWith('.pdf')?'application/pdf':'application/octet-stream'}))}));
+      for(const d of downloads)if(d.name.endsWith('.pdf'))addPDF(d.name,d.name,await (await fetch(d.url)).blob(),d.url);
+      syncPDF();
       pushEvent(S.mode==='single'?'single':'master','run_complete',finished.partial?'Partial report available':'Report ready','Open Report for the final answers, sources and PDF downloads.');
     }
    }
@@ -1625,52 +1660,218 @@ async function startRun(){
 }
 const wrap=(title,body)=>`<div class="wrap"><div class="k">ResearchCouncil AI · ${status()}</div><h1 class="h1">${title}</h1>${body}</div>`;
 const card=html=>'<div class="card" style="margin:14px 0;line-height:1.6;overflow-wrap:anywhere">'+html+'</div>';
-function answer(k,label){
- const a=finished?.reviews[k];if(!a)return '';
- return card('<h2 class="h2">'+esc(label)+'</h2><p>'+esc(a.summary)+'</p>'+a.findings.map(f=>'<p><b>'+esc(f.observation)+'</b><br>'+esc(f.action)+'<br><small>'+esc(f.sources.join(', '))+'</small></p>').join(''));
-}
 function pending(id){
  if(finished)return false;
  $('#pg-'+id).innerHTML=wrap('Investigation',card(esc(failure||(busy?'Results will appear here when the run ends.':'Start an investigation in Workspace.'))));
  return true;
 }
-const Quality={render(){
- if(pending('quality'))return;
- const scores=finished.scores,entries=Object.entries(scores||{});
- const avg=j=>entries.reduce((a,[k,v])=>a+v[j],0)*20/entries.length;
- const bar=(label,v,color)=>`<div style="display:grid;grid-template-columns:105px 1fr 40px;align-items:center;gap:10px;margin:8px 0">${label}<div style="background:var(--chip);border-radius:6px"><div style="height:16px;border-radius:6px;background:var(--${color});width:${v*20}%"></div></div><b>${v.toFixed(1)}</b></div>`;
- let h=card('No rubric scores were returned. Choose Compare Both, enable the judge and leave a spare model call. '+esc(finished.events.filter(x=>x.includes('evaluation skipped')).join(' ')));
- if(entries.length){
-  const a=avg(0),b=avg(1);
-  const wins=entries.filter(([k,v])=>v[1]>v[0]).map(([k])=>k);
-  const losses=entries.filter(([k,v])=>v[0]>v[1]).map(([k])=>k);
-  h=card('<div class="k">Blind AI ratings · equal weights · out of 100</div><h2 class="h1">'+(a===b?'Tie':(a>b?'Single agent':'Council')+' leads by '+Math.abs(a-b).toFixed(1)+' points')+'</h2><p>Single agent '+a.toFixed(1)+' · Council '+b.toFixed(1)+' · '+esc(finished.access)+'</p>One assessment from the same model. Different tool access can affect the result.')+
-    card('<b>Where each answer led</b><p>Single agent · '+esc(losses.join(', ')||'No higher rating')+'</p><p>Council · '+esc(wins.join(', ')||'No higher rating')+'</p>')+
-    card(entries.map(([name,v])=>'<h3>'+esc(name)+' / 5</h3>'+bar('Single agent',v[0],'single')+bar('Council',v[1],'multi')).join(''))+answer('Evaluator','Judge · '+finished.judge_map);
+const pdfLib=new Map();
+let readerId='',readerTicket=0,runPapers=[];
+function addPDF(id,name,file,url){
+ if(!pdfLib.has(id))pdfLib.set(id,{name,file,url:url||URL.createObjectURL(file),page:1,zoom:100,scroll:0});
+}
+function syncPDF(){
+ const ids=new Set([...runPapers,...S.inputs.papers].map(p=>p.file));
+ for(const file of ids)addPDF(file,file.name,file);
+ for(const [id,p] of pdfLib)if(typeof id!=='string'&&!ids.has(id)){p.cache?.forEach(url=>URL.revokeObjectURL(url));if(id===readerId)closeReader();URL.revokeObjectURL(p.url);pdfLib.delete(id)}
+ $('#pdfOpen').textContent='PDFs · '+pdfLib.size;
+ if(!$('#reader').hidden && $('#docSelect').options.length!==pdfLib.size){
+    if(!readerId&&pdfLib.size){closeReader();return}
+    $('#docSelect').innerHTML=[...pdfLib].map(([k,v],j)=>'<option value="'+j+'" '+(k===readerId?'selected':'')+'>'+esc(v.name)+'</option>').join('');
  }
- $('#pg-quality').innerHTML=wrap('Scientific quality comparison',h+'<div class="dual">'+answer('General','Single agent')+answer('Chair','Council')+'</div>');
+}
+function pdfButton(id,title='Read PDF'){
+ return '<button class="btn sm" data-pdf="'+esc(id)+'">'+esc(title)+'</button>';
+}
+function paperButtons(){
+ return runPapers.map((p,j)=>pdfButton('D'+(j+1),'D'+(j+1)+' · '+p.name)).join(' ');
+}
+function closeReader(){
+ const p=pdfLib.get(readerId);if(p)p.scroll=$('#paperArea').scrollTop;
+ $('#reader').hidden=true;readerTicket++;
+}
+function openReader(id,page){
+ syncPDF();
+ if(typeof id==='string'&&/^D\d+$/.test(id))id=runPapers[Number(id.slice(1))-1]?.file;
+ const old=pdfLib.get(readerId);
+ if(old&&!$('#reader').hidden)old.scroll=$('#paperArea').scrollTop;
+ readerId=pdfLib.has(id)?id:pdfLib.has(readerId)?readerId:[...pdfLib.keys()][0];
+ const p=pdfLib.get(readerId);
+ $('#reader').hidden=false;
+ if(!p){$('#docSelect').innerHTML='';$('#paperArea').textContent='Attach a paper in Workspace or finish a run to read its reports.';$('#readbar').hidden=true;return}
+ if(page){p.page=page;p.scroll=0}
+ $('#readbar').hidden=false;
+ $('#docSelect').innerHTML=[...pdfLib].map(([k,v],j)=>'<option value="'+j+'" '+(k===readerId?'selected':'')+'>'+esc(v.name)+'</option>').join('');
+ $('#pdfSave').href=p.url;$('#pdfSave').download=p.name;
+ showPage();
+}
+async function showPage(){
+ const id=readerId,p=pdfLib.get(id),ticket=++readerTicket,area=$('#paperArea');
+ if(!p)return;
+ const native=p.native||(typeof id!=='string'&&!opts.consent&&!p.allowed);
+ $('#pageTools').hidden=native;$('#pageMode').textContent=native?'Page reader':'Browser view';
+ if(native){
+  area.innerHTML=(p.native?'':'<div class="note">Browser preview. Page reader sends this PDF to your Python runtime for rendering.</div>')+'<iframe title="PDF document" style="width:100%;height:100%;border:0"></iframe>';
+  $('iframe',area).src=p.url+'#page='+p.page;return;
+ }
+ $('#pageNo').value=p.page;$('#pageMax').textContent='/ '+(p.count||'…');$('#pageZoom').textContent=p.zoom+'%';
+ $('#pagePrev').disabled=p.page===1;$('#pageNext').disabled=!p.count||p.page>=p.count;
+ const key=p.page;
+ function paint(url){
+   if(ticket!==readerTicket)return;
+   const img=new Image();img.alt=p.name+' page '+p.page;img.style.width=p.zoom+'%';img.style.maxWidth='none';img.onload=()=>area.scrollTop=p.scroll;
+   area.replaceChildren(img);img.src=url;
+   $('#pageMax').textContent='/ '+p.count;$('#pageNo').max=p.count;$('#pageNext').disabled=p.page>=p.count;
+ }
+ if(p.cache?.has(key))return paint(p.cache.get(key));
+ area.textContent='Rendering page…';
+ try{
+  const data=new FormData();data.append('pdf',p.file,'document.pdf');
+  const res=await fetch('./studio-page?page='+key,{method:'POST',headers:{'X-Council':'live'},body:data});
+  if(!res.ok)throw Error();
+  const blob=await res.blob();if(ticket!==readerTicket)return;
+  p.count=Number(res.headers.get('X-Page-Count'));p.cache??=new Map();
+  if(p.cache.size>=4){const first=p.cache.keys().next().value;URL.revokeObjectURL(p.cache.get(first));p.cache.delete(first)}
+  p.cache.set(key,URL.createObjectURL(blob));paint(p.cache.get(key));
+ }catch{if(ticket===readerTicket)area.textContent='Page preview unavailable. Try Browser view or download the PDF.'}
+}
+function setupReader(){
+ $('#pdfOpen').onclick=()=>openReader();
+ $('#docSelect').onchange=e=>openReader([...pdfLib.keys()][Number(e.target.value)]);
+ $('#pdfClose').onclick=closeReader;
+ $('#pdfWide').onclick=()=>$('#reader').classList.toggle('wide');
+ $('#pageMode').onclick=()=>{
+  const p=pdfLib.get(readerId);if(!p)return;
+  if(typeof readerId!=='string'&&!opts.consent&&!p.allowed){
+   if(!confirm('Send the PDF to your Python runtime for page rendering?'))return;
+   p.allowed=true;p.native=false;
+  }else p.native=!p.native;
+  showPage()
+ };
+ for(const id of ['pagePrev','pageNext','pageNo','zoomOut','zoomIn']){
+  $('#'+id)[id==='pageNo'?'onchange':'onclick']=()=>{
+    const p=pdfLib.get(readerId);
+    if(id.startsWith('zoom'))p.zoom=Math.max(60,Math.min(240,p.zoom+(id==='zoomIn'?20:-20)));
+    else{p.page=Math.min(p.count||1,Math.max(1,id==='pageNo'?parseInt($('#pageNo').value)||1:p.page+(id==='pageNext'?1:-1)));p.scroll=0}
+    showPage();
+  }
+ }
+ document.addEventListener('click',e=>{
+   const b=e.target.closest('[data-pdf]');if(b)openReader(b.dataset.pdf,Number(b.dataset.page));
+   const f=e.target.closest('[data-doc]');if(f)openReader(S.inputs.papers[Number(f.dataset.doc)].file);
+ });
+ document.addEventListener('keydown',e=>{if(!$('#reader').hidden){if(e.key==='Escape')closeReader();e.stopImmediatePropagation()}},true);
+}
+const labels={Correctness:'Scientific correctness',Grounding:'Evidence grounding',Novelty:'Novelty analysis',Rigor:'Methodological rigor',Critical:'Critical thinking',Coverage:'Request fulfillment',Practicality:'Actionability',Clarity:'Clarity'};
+const viewsQ=[['Overall verdict','Weighted quality score'],['Criteria','Where each answer led'],['Capability profile','Interactive radar'],['Requirements','Request heatmap'],['Findings','Shared and unique'],['Coverage','Depth and source use'],['Weaknesses','Risks identified'],['Contributions','Specialist outputs'],['Final assessment','Judge and answers'],['Cost and quality','Time, tokens and cost']];
+const totalLabel=f=>!f.totals?'No scored verdict':f.totals[0]===f.totals[1]?'Equal weighted scores':(f.totals[0]>f.totals[1]?'Single agent':'Council')+' leads by '+Math.abs(f.totals[0]-f.totals[1]).toFixed(1)+' points';
+function sourceLink(k){
+ const m=/^(D\d+)p(\d+)$/.exec(k);
+ if(m)return '<button class="btn sm" data-pdf="'+m[1]+'" data-page="'+m[2]+'">'+esc(k)+' ↗</button>';
+ return '<button class="btn sm" data-ref="'+esc(k)+'">'+esc(k)+'</button>';
+}
+function answer(k,label){
+ const a=finished?.reviews[k];if(!a)return '';
+ return card('<h2 class="h2">'+esc(label)+'</h2><p>'+esc(a.summary)+'</p>'+a.findings.map(f=>'<p><b>'+esc(f.observation)+'</b><br>'+esc(f.action)+'<br>'+f.sources.map(sourceLink).join(' ')+'</p>').join(''));
+}
+function pairbars(x,y,max=5){
+ return [x,y].map((v,j)=>'<div class="pair"><span>'+(j?'Council':'Single agent')+'</span><div><i style="width:'+100*v/max+'%;background:var(--'+(j?'multi':'single')+')"></i></div><b>'+Number(v.toFixed(4))+'</b></div>').join('')
+}
+function radar(rows){
+ if(rows.length<3)return 'At least three scored dimensions are needed.';
+ const pt=(i,r)=>[260+r*Math.sin(2*Math.PI*i/rows.length),196-r*Math.cos(2*Math.PI*i/rows.length)];
+ const points=fn=>rows.map((_,i)=>pt(i,fn(i)).join(',')).join(' ');
+ return '<svg viewBox="0 0 520 393" style="width:100%">'+[1,2,3,4,5].map(j=>'<polygon points="'+points(()=>j*29)+'" stroke="var(--line2)" fill="none"/>').join('')+
+ ['single','multi'].map((k,j)=>'<polygon points="'+points(i=>rows[i][1][j]*29)+'" fill="var(--'+k+')" fill-opacity=".14" stroke="var(--'+k+')" stroke-width="3"/>').join('')+
+ rows.map(([k,v],i)=>{const [x,y]=pt(i,176);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="var(--ink)" font-size="14" style="cursor:pointer" data-ins="'+i+'">'+esc(k)+'<tspan x="'+x+'" dy="16">'+v.join(' / ')+'</tspan></text>'}).join('')+'</svg><p><b style="color:var(--single)">Single</b> / <b style="color:var(--multi)">Council</b> · Select a dimension for details</p>';
+}
+const Quality={index:0,render(){
+ if(pending('quality'))return;
+ const f=finished,rows=Object.entries(f.scores||{}),a=f.comparison,parts=f.contrasts||[],q=this.index;
+ const scored=!!f.totals,missing='No paired scores. Enable the judge in Compare Both and allow a spare call. '+esc(f.events.filter(x=>x.includes('evaluation skipped')).join(' '));
+ const insight=[],pick=(heading,body,html)=>{const id=insight.push('<h3>'+esc(heading)+'</h3>'+body)-1;return '<button class="pick" data-ins="'+id+'">'+html+'</button>'};
+ const note=(s)=>'<p class="small muted">'+esc(s)+'</p>';
+ const dims=rows.map(([k,v])=>pick(labels[k],'<p>'+esc(f.reasons[k]||'No explanation returned.')+'</p>'+pairbars(...v)+note('Original weight '+f.weights[k]+'% · '+f.judge_map),'<b>'+esc(labels[k])+'</b> · '+f.weights[k]+'%'+pairbars(...v))).join('');
+ const cell=n=>'<span class="heat" style="background:color-mix(in srgb,var(--multi) '+(n*17||0)+'%,var(--surface))">'+(['Absent','Mentioned','Explained','Detailed'][n]||'Unknown')+'</span>';
+ const partition=r=>[r.General.depth,r.Chair.depth].some(x=>x===null)?'Unknown':r.General.depth&&r.Chair.depth?'Both':r.General.depth?'Single only':r.Chair.depth?'Council only':'Neither';
+ const compare=(r)=>pick(r.topic,'<p>'+esc(r.explanation)+'</p>'+['General','Chair'].map((k,j)=>'<h4>'+(j?'Council':'Single agent')+'</h4><p>'+esc(r[k].quote||'No matching excerpt supplied.')+'</p>').join(''),'<div class="hm"><b>'+esc(r.topic)+'</b>'+cell(r.General.depth)+cell(r.Chair.depth)+'</div>');
+ const table=parts=>'<div class="hm"><small>Topic</small><b>Single</b><b>Council</b></div>'+parts.map(compare).join('');
+ let h='',title=viewsQ[q][0];
+ if(!q){
+  h=scored?'<h2>'+totalLabel(f)+'</h2>'+pairbars(...f.totals,100)+note('Scores out of 100. Unavailable dimensions are excluded for both answers. Weights are normalized over scored dimensions.')+['Single agent','Council','Tied'].map((name,i)=>card('<b>'+name+'</b><p>'+esc(rows.filter(([k,[x,y]])=>i===2?x===y:i?y>x:x>y).map(([k])=>labels[k]).join(' · ')||'None')+'</p>')).join(''):missing;
+  h+=answer('Evaluator','Judge · '+(f.judge_map||''));
+ }else if(q<3)h=!scored?missing:q===1?dims:radar(rows);
+ else if([3,4,5,6].includes(q)){
+  const filtered=parts.filter(r=>q===5||r.kind===({3:'requirement',4:'finding',6:'weakness'})[q]);
+  h=note('AI judge annotations on the final answers. Select a row to check excerpts. A mention alone does not establish correctness.');
+  if(q===4||q===6){
+   for(const key of ['Both','Single only','Council only','Neither','Unknown']){
+    const list=filtered.filter(r=>partition(r)===key);
+    if(list.length)h+='<h3>'+key+'</h3>'+table(list);
+   }
+  }else if(filtered.length)h+=table(filtered);
+  if(!filtered.length)h+=card('No judge annotations for this view. No conclusion can be drawn from an empty list.');
+  if(q===3)h+='<h3>Local topic matches</h3>'+note('English keyword signals only')+a.topics.map(([k,x,y])=>'<p class="hm"><b>'+esc(k)+'</b><span>'+esc(x)+'</span><span>'+esc(y)+'</span></p>').join('');
+  if(q===5)h+=['Single','Council'].map((name,j)=>card('<b>'+name+' · cited sources</b><p>'+a.linked[j].split(', ').map(k=>['None','—'].includes(k)?k:sourceLink(k)).join(' ')+'</p>')).join('');
+  if(q===4)h+='<h3>Specific mentions</h3>'+Object.entries(a.markers).map(([k,v])=>pick(k,'<p>Single · '+esc(v[0])+'</p><p>Council · '+esc(v[1])+'</p>',esc(k)+' · '+(v[0]==='—'?'Council only':v[1]==='—'?'Single only':'Both'))).join('');
+ }else if(q===7){
+  h=note('Select a specialist to inspect their findings. Shared source IDs indicate overlap with the final answer. They cannot establish causation.');
+  const cited=k=>new Set((f.reviews[k]?.findings||[]).flatMap(x=>x.sources));
+  const chair=cited('Chair');
+  for(const [k,v] of Object.entries(f.reviews)){
+   if(['General','Evaluator','Chair'].includes(k))continue;
+   const ids=[...cited(k)].filter(id=>chair.has(id));
+   h+=pick(k,answer(k,'Specialist findings'),'<b>'+esc(agentOf(agents[k]||k).name)+'</b> → Council memory → Chair<p>'+esc(v.summary)+'</p>'+note(v.findings.length+' findings · '+ids.length+' common source IDs'));
+  }
+  h+=answer('Chair','Consolidated review');
+ }else if(q===8)h=answer('Evaluator','Anonymous assessment · '+(f.judge_map||''))+answer('General','Single agent')+answer('Chair','Council');
+ else{
+  h=note('Resource costs exclude retrieval fees. A single run cannot establish typical performance.')+(scored?pairbars(...f.totals,100):missing);
+  for(const [k,l] of [['calls','Model calls'],['tokens','Reported tokens'],['seconds','Seconds'],['usd','Estimated USD']]){
+   const x=f.usage.Single?.[k],y=f.usage.Council?.[k];
+   if(x!=null&&y!=null)h+='<h3>'+l+'</h3>'+pairbars(x,y,Math.max(x,y,0.000001));
+  }
+  h+=card('All calls including evaluation · $'+f.estimated_usd.toFixed(6));
+ }
+ const side='<h3>How to interpret this view</h3><p>'+esc(f.access)+'</p><p>Single and Council use the same model. Budgets and tool access may differ.</p>'+note(f.judge_map||'No judge result')+paperButtons()+'<p><button class="btn" data-go="report">Open reports</button></p>';
+ const el=$('#pg-quality');
+ const strip=scored?'<div class="score-strip">'+f.totals.map((v,j)=>'<div class="sc-box '+(j?'m':'s')+'"><small>'+(j?'Council':'Single')+'</small><b>'+v+'</b></div>').join('')+'</div>':'';
+ el.innerHTML='<div class="wrap"><div class="qhead"><div><div class="k">Quality verdict · '+esc(f.mode)+'</div><h1 class="h1">'+(scored?totalLabel(f):'Review evidence')+'</h1></div>'+strip+'</div><div class="q"><nav class="qlist">'+viewsQ.map(([n,d],j)=>'<button class="qi '+(q===j?'on':'')+'" data-q="'+j+'"><span class="qn">'+String(j+1).padStart(2,'0')+'</span><span><b>'+n+'</b><small>'+d+'</small></span></button>').join('')+'</nav><section class="qmain"><h2 class="qmsg">'+title+'</h2>'+h+'</section><aside class="qside" id="inspectResult">'+side+'</aside></div></div>';
+ $$('[data-q]',el).forEach(b=>b.onclick=()=>{this.index=+b.dataset.q;this.render();el.scrollTop=0});
+ $$('[data-ins]',el).forEach(b=>b.onclick=()=>{const out=$('#inspectResult');out.innerHTML=insight[b.dataset.ins]+note(f.judge_map||'')+paperButtons();out.scrollTop=0;if(innerWidth<=1100)out.scrollIntoView({block:'start'})});
 }};
 const Blind={render(){
  if(pending('blind'))return;
- const el=$('#pg-blind');
- if(!finished.reviews.Chair||!finished.reviews.General){el.innerHTML=wrap('Blind review',card('Two completed answers are required.'));return}
+ const el=$('#pg-blind'),f=finished;
+ if(!f.reviews.Chair||!f.reviews.General){el.innerHTML=wrap('Blind review',card('Two completed answers are required.'));return}
  if(!audience)audience={order:crypto.getRandomValues(new Uint8Array(1))[0]%2?['Chair','General']:['General','Chair']};
- el.innerHTML=wrap('Which answer is more useful?', '<div class="dual">'+audience.order.map((k,j)=>answer(k,'Answer '+'AB'[j])).join('')+'</div>'+card(audience.vote?'Your vote · '+esc(audience.vote)+'<br>'+audience.order.map((k,j)=>'AB'[j]+' = '+(k==='Chair'?'Council':'Single agent')).join(' · ')+' <button class="btn" data-go="quality">View verdict</button>':['A','B','Tie','Insufficient evidence'].map(k=>'<button class="btn" data-vote="'+k+'">'+k+'</button>').join(' ')));
- $$('[data-vote]',el).forEach(b=>b.onclick=()=>{audience.vote=b.dataset.vote;this.render()});
+ const v=audience.vote,order=audience.order;
+ const j=!f.totals?'Unavailable':f.totals[0]===f.totals[1]?'Tie':'AB'[order.indexOf(f.totals[0]>f.totals[1]?'General':'Chair')];
+ const result=!f.totals||v==='Neither'||v==='Insufficient evidence'?'No comparison':j===v?'Agreement':'Different choices';
+ el.innerHTML=wrap('Which answer is more useful?',card(esc(f.task))+'<div class="blind">'+order.map((k,i)=>answer(k,'Answer '+'AB'[i])).join('')+'<div class="votes">'+['A','B','Tie','Neither','Insufficient evidence'].map(k=>'<button class="vote '+(k===v?'on':'')+'" data-vote="'+k+'" '+(v?'disabled':'')+'>'+k+'</button>').join('')+'</div>'+(v?'<div class="reveal"><div><div class="k">Identities</div>'+order.map((k,i)=>'AB'[i]+' = '+(k==='Chair'?'Council':'Single agent')).join('<br>')+'</div><div><div class="k">Weighted judge choice</div>'+j+'</div><div><div class="k">Your vote · '+esc(v)+'</div>'+result+'</div></div><p><button class="btn" id="again">New ballot</button> <button class="btn pri" data-go="quality">See verdict</button></p>':''));
+ $$('[data-vote]',el).forEach(b=>b.onclick=()=>{audience.vote=b.dataset.vote;S.vote.choice=audience.vote;this.render();UI.chrome();$('.reveal').scrollIntoView({block:'center'})});
+ if(v)$('#again').onclick=()=>{audience=null;S.vote.choice=null;this.render();UI.chrome()};
 }};
 const Report={render(){
  if(pending('report'))return;
  const f=finished;
- $('#pg-report').innerHTML=wrap('Investigation report',card(downloads.map(d=>`<a class="btn" href="${d.url}" download="${esc(d.name)}">${esc(d.name)}</a>`).join(' '))+
- card('<h2 class="h2">'+esc(f.mode)+' · '+esc(f.depth)+'</h2>'+esc(f.task)+'<p>'+esc(f.access)+'</p>'+Object.entries(f.checks).map(([k,v])=>'<p><b>'+esc(k)+'</b> · '+esc(v)+'</p>').join(''))+
- Object.keys(f.reviews).map(k=>answer(k,k==='Evaluator'?k+' · '+f.judge_map:k)).join('')+
- card('<h2 class="h2">Evidence</h2>'+f.papers.map(p=>'<p>'+esc(p.id+' · '+p.source+' · '+p.title)+' '+(/^https?:\/\//i.test(p.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(p.url)+'">Source ↗</a>':'')+'</p>').join('')+'<pre style="white-space:pre-wrap">'+esc(JSON.stringify(f.evidence,null,2))+'</pre>'));
+ $('#pg-report').innerHTML=wrap('Investigation report',card('<h2 class="h2">'+esc(f.mode)+' · '+esc(f.depth)+'</h2><p>'+esc(f.task)+'</p>'+esc(f.access)+paperButtons())+
+ '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({Executive:'Decision brief and scorecard',Scientific:'Reviews, evidence and limitations',Technical:'Execution and token ledger'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
+ downloads.filter(d=>!d.name.endsWith('.pdf')).map(d=>'<a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">'+esc(d.name)+'</a>').join(' ')+
+ Object.entries(f.checks).map(([k,v])=>card('<b>'+esc(k)+'</b> · '+esc(v))).join('')+Object.keys(f.reviews).map(k=>answer(k,k==='Evaluator'?k+' · '+f.judge_map:k)).join('')+
+ card('<h2>Evidence register</h2>'+f.papers.map(p=>'<p>'+esc(p.id+' · '+p.source+' · '+p.title)+' '+(/^https?:\/\//i.test(p.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(p.url)+'">Open source ↗</a>':'')+'</p>').join('')+Object.entries(f.evidence).map(([key,value])=>'<details id="ref-'+esc(key)+'"><summary>'+esc(key)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(value,null,2))+'</pre></details>').join('')));
 }};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-ref]');if(!b||!finished)return;
+ UI.go('report');const d=document.getElementById('ref-'+b.dataset.ref);
+ if(d){d.open=true;d.scrollIntoView({block:'center'})}
+});
 const Logs={render(){
  const f=finished||tick;
- $('#pg-logs').innerHTML=wrap('Logs and cost',card((f.calls||0)+' calls · '+(f.tokens||0)+' reported tokens · $'+Number(f.estimated_usd||f.usd||0).toFixed(6)+' estimated')+card('<pre style="white-space:pre-wrap">'+esc((f.events||S.run.events.map(e=>e.title)).join('\n')+'\n'+failure+'\n'+JSON.stringify(f.ledger||[],null,2))+'</pre>'));
+ $('#pg-logs').innerHTML=wrap('Logs and cost',card((f.calls||0)+' calls · '+(f.tokens||0)+' reported tokens · $'+Number(f.estimated_usd||f.usd||0).toFixed(6)+' estimated')+
+ '<div class="lgrid">'+card('<h2>Event timeline</h2>'+(f.events||S.run.events.map(e=>e.title)).map((v,i)=>'<p><b>'+String(i+1).padStart(2,'0')+'</b> · '+esc(v)+'</p>').join('')+esc(failure))+
+ card('<h2>Usage by role</h2>'+(f.ledger||[]).map(row=>'<p><b>'+esc(row.role)+'</b> · $'+row.estimated_usd.toFixed(6)+'<br>'+esc(row.total??'Unreported')+' tokens · '+esc(row.group)+'</p>').join('')+(finished?pdfButton('Technical.pdf','Read technical PDF'):'')+'</div>')+'</div>');
 }};
-
 /* ---------------- Bootstrap ---------------- */
 function setTheme(t){ S.theme = t; document.documentElement.dataset.theme = t; Store.save(); UI.chrome(); if(S.page === 'live') Live.update(); }
 function present(force){
@@ -1684,6 +1885,7 @@ function act(a){
  if(S.page!=='live')UI.go('live');
  ({play:() => S.run.playing ? Engine.pause() : Engine.play(), pause:() => Engine.pause(), replay:() => Engine.replay(), next:() => Engine.next(), prev:() => Engine.prev(), restart:() => Engine.restart(), skip:() => Engine.skip()})[a](); if(a === 'play' || a === 'replay'){ const l = $('#lesson'); if(l) l.hidden = true; } }
 function init(){
+ setupReader();
   const st = Store.load();
   if(st){ if(st.inputs) S.inputs = {...S.inputs, ...st.inputs}; ['mode','layout','view','theme','collapsed','follow'].forEach(k => { if(st[k] !== undefined) S[k] = st[k]; }); if(st.vote) S.vote = st.vote; }
   if(!st || !st.theme) S.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

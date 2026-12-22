@@ -24,7 +24,7 @@ for f in ['requirements.txt','evidence.py','council.py','reporting.py','live.py'
     if f=='studio.py':cell('## 4 · Coordinate an investigation\nThe investigate generator emits progress after each action. The independent reviewer receives no council conclusions.',True)
     if f=='test_council.py':cell('## 5 · Offline checks\nThese tests use real document and table tools with a mock model.',True)
     cell('%%writefile '+f+'\n'+Path(f).read_text())
-cell('## 6 · Prepare the live interface and optional offline example\nThe compressed HTML is written to disk for download only. The examples are fictional.',True)
+cell('## 6 · Prepare the live interface and optional offline example\nLive.html powers the interactive workspace. Simulation.html remains a separate fictional demonstration.',True)
 for name in ['Live.html','Simulation.html']:
     payload=base64.b64encode(zlib.compress(Path(name).read_bytes(),9)).decode()
     cell("from pathlib import Path\nimport zlib,base64\nPath("+repr(name)+").write_bytes(zlib.decompress(base64.b64decode('''\n"+'\n'.join(textwrap.wrap(payload,100))+"\n''')))")
@@ -40,7 +40,7 @@ Path('attendance.csv').write_text('week,attendance,quiz\\n1,80,6\\n2,70,5\\n3,95
 from google.colab import files
 # Optional sample download
 # files.download('attendance.csv')""")
-cell("## 7 · Open the live V3.3 workspace\nSign in at the share link with the temporary credentials. Use **Try a dataset · no key** and check the sharing notice to test locally. For comparison, load the readmission example, choose Deep, check providers and Gemini settings, then start. Playback controls affect the visualization only. Reports use the current run.",True)
+cell("## 7 · Open the live V3.3 workspace\nSign in at the share link with the temporary credentials. Use **Try a dataset · no key** and check the sharing notice to test locally. For comparison, load the readmission example, choose Deep, check providers and Gemini settings, then start. Playback controls affect the visualization only. Use PDFs in the top bar to read papers and reports without downloading. Open Quality verdict for all ten comparison views.",True)
 cell("""import secrets,bridge
 password=secrets.token_urlsafe(18)
 print('Username: researcher   Temporary password:',password)

@@ -26,9 +26,15 @@ class Review(BaseModel):
     query:str
 
 
+RUBRIC = {'Correctness':20,'Grounding':15,'Novelty':15,'Rigor':15,
+          'Critical':10,'Coverage':10,'Practicality':10,'Clarity':5}
+
 class Scores(BaseModel):
+    correctness:int
     grounding:int
+    novelty:int
     rigor:int
+    critical:int
     coverage:int
     practicality:int
     clarity:int
@@ -36,6 +42,20 @@ class Scores(BaseModel):
 class Assessment(Review):
     A:Scores
     B:Scores
+
+class Contrast(BaseModel):
+    topic:str
+    kind:str
+    a_depth:int
+    b_depth:int
+    a_excerpt:str
+    b_excerpt:str
+    explanation:str
+
+class DetailedAssessment(Assessment):
+    reasons:list[str]
+    contrasts:list[Contrast]
+
 
 class Gemini:
     def __init__(self,model):
@@ -61,17 +81,25 @@ Metadata alone cannot support claims about study methods, findings or novelty.
 Mark all proposed extensions as hypotheses. No acceptance probabilities.
 Only Challenge may return a query, a short generic public academic search phrase
 without personal details or unpublished titles, or empty if unnecessary. Otherwise query is empty."""
-        schema=Assessment if role=='Evaluator' else Review
+        schema=DetailedAssessment if role=='Evaluator' else Review
         if role=='Evaluator':
-            instructions+=""" For A and B independently rate each rubric field with integers 0 through 5.
-0 means missing or contradicted, 3 adequate with important gaps, 5 specific and fully supported.
-Evaluate grounding against supplied material, rigor of design, coverage of the request,
-feasibility of recommendations and clarity. Explain key score differences with examples.
-Use only the structured fields for ratings. An explicit limit on unsupported claims is appropriate."""
+            instructions+="""
+Score answers A and B independently on the following dimensions in order:
+scientific correctness, evidence grounding, novelty analysis, methodological rigor,
+critical thinking, request fulfillment, actionability, clarity. Return integers 0 to 5.
+0 means absent or contradicted, 3 adequate with gaps, 5 specific and fully supported.
+Use -1 for unavailable evidence. Never reward length. In reasons return exactly eight
+short explanations in that order comparing both answers. In contrasts return up to
+ten rows, including each main requested deliverable (kind requirement), key findings
+(kind finding), and weaknesses identified in the proposal (kind weakness).
+For each, rate depth 0 absent, 1 mentioned, 2 explained, 3 supported in detail.
+Give a verbatim excerpt under 18 words from each answer or empty if absent.
+Use concise topic names and explanations. Do not infer identity or invent evidence.
+Keep the full response under 2400 tokens. Put numerical ratings only in structured fields."""
         self.calls+=1
         r=self.client.models.generate_content(model=self.model,contents=json.dumps(data,ensure_ascii=False),
             config={'system_instruction':instructions,'response_mime_type':'application/json',
-                    'response_schema':schema,'max_output_tokens':4096})
+                    'response_schema':schema,'max_output_tokens':6144 if role=='Evaluator' else 4096})
         usage=r.usage_metadata
         self.last_input=getattr(usage,'prompt_token_count',None)
         self.last_output=getattr(usage,'candidates_token_count',None)

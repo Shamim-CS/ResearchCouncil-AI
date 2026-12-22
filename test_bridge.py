@@ -25,3 +25,37 @@ class InterfaceTests(unittest.TestCase):
         settings=dict(text='',query='',providers=[],mode='tools',model='',follow=False,
                       depth='deep',judge=False,scope='Off')
         self.assertIn('error',json.loads(next(stream(settings,[],None))))
+
+class ReaderTests(unittest.TestCase):
+    def test_page(self):
+        import pymupdf
+        from bridge import render_page
+        from fastapi import HTTPException
+        with pymupdf.open() as doc:
+            doc.new_page()
+            doc.new_page().insert_text((80,80),'Second page')
+            data=doc.tobytes()
+        r=render_page(data,2)
+        self.assertEqual(r.headers['x-page-count'],'2')
+        self.assertTrue(r.body.startswith(b'\x89PNG'))
+        for invalid in (0,3):
+            with self.assertRaises(HTTPException):render_page(data,invalid)
+        with self.assertRaises(HTTPException):render_page(b'bad',1)
+
+    def test_exclusions_and_mapping(self):
+        from council import Scores, Contrast, DetailedAssessment
+        from studio import investigate
+        class Judge(Mock):
+            def __call__(self,role,data):
+                r=super().__call__(role,data)
+                if role!='Evaluator':return r
+                pair={letter:Scores(**{k:-1 if k=='grounding' else
+                    3 if k!='correctness' else 5 if answer['summary']=='Chair' else 0
+                    for k in Scores.model_fields}) for letter,answer in data['committee'].items()}
+                return DetailedAssessment(**r.model_dump(),**pair,reasons=['test']*8,
+                    contrasts=[Contrast(topic='test',kind='finding',a_depth=2,b_depth=1,
+                    a_excerpt='invented',b_excerpt='invented',explanation='test')])
+        r=list(investigate('Study',[],None,'',[],'Compare Both','gemini-3.5-flash-lite',False,Judge,advanced=True))[-1]
+        self.assertNotIn('Grounding',r['scores'])
+        self.assertEqual(r['totals'],[45.9,69.4])
+        self.assertFalse(r['contrasts'][0]['Chair']['quote'])
