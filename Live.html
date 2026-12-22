@@ -513,6 +513,31 @@ body.present .nd .lb{font-size:14px}body.present .capt .ct{font-size:16px}body.p
 #pg-report pre{overflow-wrap:anywhere}
 @media(max-width:1100px){.qside{max-height:none}.qlist{position:static}.qi{min-width:168px}.qhead{display:flex;flex-wrap:wrap}.tb{overflow-x:auto}.tb>*{flex-shrink:0}}
 @media(max-width:850px){#reader{width:100vw}.tb-l{display:none}#pdfOpen{order:-1}.blind{display:block}.qmain{padding:10px}}
+.viewSwitch,.contextLine{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:16px 0}
+.contextLine{font-size:14px;color:var(--muted)}
+.proof,.brief,.takeaways>div,.because{background:var(--surface);border:1px solid var(--line);border-radius:16px;margin:14px 0;overflow:hidden}
+.proofTopic{padding:12px 18px;font-weight:700;font-size:17px;border-bottom:1px solid var(--line)}
+.proofTopic span{font-size:13px;color:var(--multi);margin-right:9px}
+.proofGrid,.takeaways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ex,.takeaways>div,.because{font-size:clamp(15px,1.12vw,21px);padding:16px 18px;line-height:1.5;overflow-wrap:anywhere}
+.ex+.ex{border-left:1px solid var(--line)}
+.ex:last-child,.because{background:var(--multi-soft)}
+.ex small,.takeaways small{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:750;margin-bottom:6px}
+.ex:first-child small,.takeaways>div:first-child small{color:var(--single)}
+.ex:nth-child(2) small,.takeaways>div:nth-child(2) small{color:var(--multi)}
+.brief{padding:18px 24px}
+.brief .pair{font-size:21px;margin:18px 0;grid-template-columns:145px 1fr 72px}
+.brief .pair i{height:24px}
+.takeaways{gap:12px}.takeaways>div{margin:0;font-size:20px;font-weight:620}
+.because p{margin:.3em 0;font-size:18px}
+.columns{display:flex;gap:5px;overflow:auto;padding-top:25px}
+.columns button{flex:1;min-width:46px;font-size:11px;word-break:normal;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.barplot{display:flex;justify-content:center;align-items:flex-end;gap:3px;height:210px;width:100%;background:repeating-linear-gradient(to top,var(--line) 0px,var(--line) 1px,transparent 1px,transparent 20%)}
+.barplot i{width:35%;position:relative;border-radius:4px 4px 0 0}.barplot b{position:absolute;top:-19px;left:0;right:0;font-style:normal}
+.columns button:hover,.qmain [data-ins]:focus-visible{background:var(--hover)}
+.qmain .fcol{min-width:0;padding:9px}.qmain .fitem{overflow-wrap:anywhere}
+.dotDepth{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-weight:700;margin:auto}
+@media(max-width:850px){.proofGrid,.takeaways{grid-template-columns:1fr}.brief .pair{grid-template-columns:85px 1fr 55px;font-size:15px}.viewSwitch .seg{flex-wrap:wrap}.columns button{min-width:60px}}
 </style>
 </head>
 <body>
@@ -1623,7 +1648,7 @@ async function startRun(){
  const body=new FormData();
  body.append('settings',JSON.stringify({...opts,mode:S.mode,providers:i.providers,text:i.text,depth:i.depth,follow:i.agentSearch,judge:i.judge}));
  i.papers.forEach(x=>body.append('pdf',x.file));if(i.dataset)body.append('dataset',i.dataset.file);
- closeReader();runPapers=[...i.papers];Quality.index=0;S.vote.choice=null;
+ closeReader();runPapers=[...i.papers];Quality.index=0;Quality.style=0;S.vote.choice=null;
  for(const [k,p] of pdfLib)if(typeof k==='string'){p.cache?.forEach(url=>URL.revokeObjectURL(url));pdfLib.delete(k)}
  syncPDF();downloads.forEach(d=>URL.revokeObjectURL(d.url));downloads=[];finished=null;failure='';tick={};prior={};counter=0;audience=null;query=opts.query;
  busy=true;S.ui.pin=null;S.ui.open.clear();S.mem=[];SIM.memory={};
@@ -1785,9 +1810,46 @@ function radar(rows){
  ['single','multi'].map((k,j)=>'<polygon points="'+points(i=>rows[i][1][j]*29)+'" fill="var(--'+k+')" fill-opacity=".14" stroke="var(--'+k+')" stroke-width="3"/>').join('')+
  rows.map(([k,v],i)=>{const [x,y]=pt(i,176);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="var(--ink)" font-size="14" style="cursor:pointer" data-ins="'+i+'">'+esc(k)+'<tspan x="'+x+'" dy="16">'+v.join(' / ')+'</tspan></text>'}).join('')+'</svg><p><b style="color:var(--single)">Single</b> / <b style="color:var(--multi)">Council</b> · Select a dimension for details</p>';
 }
-const Quality={index:0,render(){
+function compareIntro(f){
+ const d=f.digest;
+ const strip=f.totals?'<div class="score-strip">'+f.totals.map((v,i)=>'<div class="sc-box '+(i?'m':'s')+'"><small>'+(i?'Council':'Single agent')+'</small><b>'+v+'</b> / 100</div>').join('')+'</div>':'';
+ return '<div class="qhead"><div><div class="k">Quality verdict · '+esc(f.mode)+'</div><h1 class="h1">'+esc(d.title)+'</h1></div>'+strip+'</div><div class="viewSwitch"><div class="seg">'+modesQ.map((m,i)=>'<button data-style="'+i+'" class="'+(Quality.style===i?'on':'')+'">'+m+'</button>').join('')+'</div>'+pdfButton(Quality.style===0?'Scientific.pdf':'Executive.pdf',Quality.style===0?'Read comparison PDF':'Read one-page brief')+'</div>';
+}
+const leadPair=x=>Number(!!(x.General.quote&&x.Chair.quote))*100+10*Math.abs((x.General.depth||0)-(x.Chair.depth||0))+Number(!!(x.General.quote||x.Chair.quote));
+function pairSheet(f){
+ const arr=[...f.contrasts||[]].sort((a,b)=>leadPair(b)-leadPair(a));
+ const prompt='<details class="adv"><summary>Research question</summary><p style="padding:12px">'+esc(f.task)+'</p></details>';
+ if(!arr.length)return card('No paired excerpts were returned. '+esc(f.events.find(x=>x.includes('evaluation skipped'))||'For a judged comparison, choose Compare Both, enable the judge and use Deep.'))+
+ '<div class="dual">'+answer('General','Single agent')+answer('Chair','Council')+'</div>'+answer('Evaluator','Judge');
+ const excerpt=(x,i)=>'<div class="ex"><small>'+(i?'Council':'Single agent')+'</small>'+(x.quote?'“'+esc(x.quote)+'”':x.depth===0?'<em>Judge marked this absent.</em>':'<em>No exact excerpt verified.</em>')+'</div>';
+ const one=(r,i)=>'<article class="proof"><div class="proofTopic"><span>'+String(i+1).padStart(2,'0')+'</span> '+esc(r.topic)+'</div><div class="proofGrid">'+excerpt(r.General,0)+excerpt(r.Chair,1)+'<div class="ex"><small>AI judge</small>'+esc(r.explanation)+'</div></div></article>';
+ return '<div class="contextLine">Matched excerpts from the two answers · '+esc(f.judge_map)+' · '+esc(f.access)+'</div>'+arr.slice(0,3).map(one).join('')+
+ (arr.length>3?'<details class="adv"><summary>See '+(arr.length-3)+' more comparisons</summary>'+arr.slice(3).map((x,i)=>one(x,i+3)).join('')+'</details>':'')+prompt+
+ '<details class="adv"><summary>Read both complete answers</summary><div class="dual">'+answer('General','Single agent')+answer('Chair','Council')+'</div></details>';
+}
+function shortView(f){
+ const lead=f.digest.order.find(d=>d.effect);
+ const reason=lead&&f.reasons?.[lead.key];
+ return '<div class="brief">'+(f.totals?'<h3>Weighted quality · out of 100</h3>'+pairbars(...f.totals,100):'<p>No paired ratings available.</p>')+'</div>'+
+ '<div class="takeaways">'+f.digest.facts.map(([a,b])=>'<div><small>'+esc(a)+'</small>'+esc(b)+'</div>').join('')+'</div>'+
+ (lead?'<div class="because"><b>Largest difference · '+esc(labels[lead.key])+'</b><p>'+(reason?esc(reason):'Single agent '+lead.single+'/5 · Council '+lead.council+'/5')+'</p></div>':'')+
+ '<div class="contextLine">'+esc(f.judge_map||'')+' · '+esc(f.access)+' · One run</div>';
+}
+function chartBars(rows){
+ return '<div class="columns">'+rows.map(([k,v],j)=>'<button data-ins="'+j+'"><span class="barplot">'+v.map((x,i)=>'<i style="height:'+x*20+'%;background:var(--'+(i?'multi':'single')+')"><b>'+x+'</b></i>').join('')+'</span><span>'+esc(({Correctness:'Accuracy',Grounding:'Evidence',Practicality:'Action',Critical:'Critique'})[k]||k)+'</span></button>').join('')+'</div><p style="text-align:center"><b style="color:var(--single)">Single agent</b> &nbsp; / &nbsp; <b style="color:var(--multi)">Council</b> · 0 to 5</p>';
+}
+function activateStyles(el){
+ $$('[data-style]',el).forEach(b=>b.onclick=()=>{Quality.style=+b.dataset.style;Quality.render();el.scrollTop=0});
+}
+const modesQ=['Answer pairs','Presentation','Detailed charts'];
+const Quality={index:0,style:0,render(){
  if(pending('quality'))return;
  const f=finished,rows=Object.entries(f.scores||{}),a=f.comparison,parts=f.contrasts||[],q=this.index;
+ const panel=$('#pg-quality');
+ if(this.style!==2){
+    panel.innerHTML='<div class="wrap">'+compareIntro(f)+(this.style===0?pairSheet(f):shortView(f))+'</div>';
+    activateStyles(panel);return
+ }
  const scored=!!f.totals,missing='No paired scores. Enable the judge in Compare Both and allow a spare call. '+esc(f.events.filter(x=>x.includes('evaluation skipped')).join(' '));
  const insight=[],pick=(heading,body,html)=>{const id=insight.push('<h3>'+esc(heading)+'</h3>'+body)-1;return '<button class="pick" data-ins="'+id+'">'+html+'</button>'};
  const note=(s)=>'<p class="small muted">'+esc(s)+'</p>';
@@ -1798,17 +1860,18 @@ const Quality={index:0,render(){
  const table=parts=>'<div class="hm"><small>Topic</small><b>Single</b><b>Council</b></div>'+parts.map(compare).join('');
  let h='',title=viewsQ[q][0];
  if(!q){
-  h=scored?'<h2>'+totalLabel(f)+'</h2>'+pairbars(...f.totals,100)+note('Scores out of 100. Unavailable dimensions are excluded for both answers. Weights are normalized over scored dimensions.')+['Single agent','Council','Tied'].map((name,i)=>card('<b>'+name+'</b><p>'+esc(rows.filter(([k,[x,y]])=>i===2?x===y:i?y>x:x>y).map(([k])=>labels[k]).join(' · ')||'None')+'</p>')).join(''):missing;
-  h+=answer('Evaluator','Judge · '+(f.judge_map||''));
- }else if(q<3)h=!scored?missing:q===1?dims:radar(rows);
+  h=scored?pairbars(...f.totals,100)+note('Weighted score out of 100 · Select a criterion below.')+f.digest.order.slice(0,3).map(d=>'<button class="pick" data-ins="'+rows.findIndex(x=>x[0]===d.key)+'"><b>'+esc(labels[d.key])+'</b><p>Single '+d.single+' / 5 · Council '+d.council+' / 5</p></button>').join(''):missing;
+ }else if(q<3)h=!scored?missing:q===1?chartBars(rows):radar(rows);
  else if([3,4,5,6].includes(q)){
   const filtered=parts.filter(r=>q===5||r.kind===({3:'requirement',4:'finding',6:'weakness'})[q]);
   h=note('AI judge annotations on the final answers. Select a row to check excerpts. A mention alone does not establish correctness.');
-  if(q===4||q===6){
-   for(const key of ['Both','Single only','Council only','Neither','Unknown']){
-    const list=filtered.filter(r=>partition(r)===key);
-    if(list.length)h+='<h3>'+key+'</h3>'+table(list);
-   }
+  const slot=r=>insight.push('<h3>'+esc(r.topic)+'</h3><p>'+esc(r.explanation)+'</p>'+['General','Chair'].map((k,j)=>'<h4>'+(j?'Council':'Single agent')+'</h4><p>'+esc(r[k].quote||'No exact excerpt verified.')+'</p>').join(''))-1;
+  if(q===4){
+   h+='<div class="fcols">'+['Single only','Both','Council only'].map((key,i)=>'<div class="fcol" style="--c:var(--'+['single','ink','multi'][i]+')"><b style="color:var(--c)">'+key+'</b>'+(filtered.filter(r=>partition(r)===key).map(r=>'<button class="fitem" data-ins="'+slot(r)+'">'+esc(r.topic)+'</button>').join('')||note('None reported'))+'</div>').join('')+'</div>';
+   for(const r of filtered.filter(r=>['Neither','Unknown'].includes(partition(r))))h+=compare(r);
+  }else if([5,6].includes(q)){
+   const bubble=(n,j)=>n==null?'?':q===6?(['—','Partial','✓','✓'][n]):'<span class="dotDepth" style="background:var(--'+(j?'multi':'single')+(n?'':'-soft')+');color:'+(n?'var(--surface)':'var(--ink)')+';height:'+(14+8*n)+'px;width:'+(14+8*n)+'px">'+n+'</span>';
+   h+=note(q===5?'0 absent · 1 mentioned · 2 explained · 3 detailed':'✓ explained · Partial mentioned · — absent')+'<div class="hm"><b>Topic</b><b>Single</b><b>Council</b></div>'+filtered.map(r=>'<button class="pick" data-ins="'+slot(r)+'"><span class="hm"><b>'+esc(r.topic)+'</b>'+[r.General.depth,r.Chair.depth].map((n,j)=>'<span>'+bubble(n,j)+'</span>').join('')+'</span></button>').join('');
   }else if(filtered.length)h+=table(filtered);
   if(!filtered.length)h+=card('No judge annotations for this view. No conclusion can be drawn from an empty list.');
   if(q===3)h+='<h3>Local topic matches</h3>'+note('English keyword signals only')+a.topics.map(([k,x,y])=>'<p class="hm"><b>'+esc(k)+'</b><span>'+esc(x)+'</span><span>'+esc(y)+'</span></p>').join('');
@@ -1818,13 +1881,21 @@ const Quality={index:0,render(){
   h=note('Select a specialist to inspect their findings. Shared source IDs indicate overlap with the final answer. They cannot establish causation.');
   const cited=k=>new Set((f.reviews[k]?.findings||[]).flatMap(x=>x.sources));
   const chair=cited('Chair');
+  const links=[];
   for(const [k,v] of Object.entries(f.reviews)){
    if(['General','Evaluator','Chair'].includes(k))continue;
    const ids=[...cited(k)].filter(id=>chair.has(id));
-   h+=pick(k,answer(k,'Specialist findings'),'<b>'+esc(agentOf(agents[k]||k).name)+'</b> → Council memory → Chair<p>'+esc(v.summary)+'</p>'+note(v.findings.length+' findings · '+ids.length+' common source IDs'));
+   links.push({name:k,n:ids.length,idx:insight.push(answer(k,'Specialist findings')+note('Shared IDs · '+(ids.join(', ')||'None')))-1});
   }
-  h+=answer('Chair','Consolidated review');
- }else if(q===8)h=answer('Evaluator','Anonymous assessment · '+(f.judge_map||''))+answer('General','Single agent')+answer('Chair','Council');
+  if(links.length){
+   const height=links.length*52+24;
+   h+='<svg viewBox="0 0 510 '+height+'" style="width:100%">'+links.map((l,i)=>{
+    const y=i*52+34;
+    return '<g style="cursor:pointer;pointer-events:bounding-box" data-ins="'+l.idx+'"><path d="M170 '+y+' C 270 '+y+' 260 '+height/2+' 365 '+height/2+'" stroke="var(--multi)" stroke-opacity=".38" fill="none" stroke-width="'+(3+Math.min(6,l.n)*3)+'"/><rect x="0" y="'+(y-18)+'" width="172" height="36" rx="8" fill="var(--multi-soft)"/><text x="8" y="'+(y+5)+'" font-size="14" fill="var(--ink)">'+esc(l.name)+' · '+l.n+'</text></g>'
+   }).join('')+'<rect x="365" y="'+(height/2-25)+'" width="142" height="50" rx="10" fill="var(--multi-soft)"/><text x="382" y="'+(height/2+5)+'" fill="var(--ink)">Chair review</text></svg>'+note('Line width increases with shared source IDs.');
+  }
+  h+='<details><summary>Read the final review</summary>'+answer('Chair','Council')+'</details>';
+ }else if(q===8)h=shortView(f)+'<details><summary>Read full assessments</summary>'+answer('Evaluator','Judge · '+(f.judge_map||''))+answer('General','Single agent')+answer('Chair','Council')+'</details>';
  else{
   h=note('Resource costs exclude retrieval fees. A single run cannot establish typical performance.')+(scored?pairbars(...f.totals,100):missing);
   for(const [k,l] of [['calls','Model calls'],['tokens','Reported tokens'],['seconds','Seconds'],['usd','Estimated USD']]){
@@ -1835,8 +1906,8 @@ const Quality={index:0,render(){
  }
  const side='<h3>How to interpret this view</h3><p>'+esc(f.access)+'</p><p>Single and Council use the same model. Budgets and tool access may differ.</p>'+note(f.judge_map||'No judge result')+paperButtons()+'<p><button class="btn" data-go="report">Open reports</button></p>';
  const el=$('#pg-quality');
- const strip=scored?'<div class="score-strip">'+f.totals.map((v,j)=>'<div class="sc-box '+(j?'m':'s')+'"><small>'+(j?'Council':'Single')+'</small><b>'+v+'</b></div>').join('')+'</div>':'';
- el.innerHTML='<div class="wrap"><div class="qhead"><div><div class="k">Quality verdict · '+esc(f.mode)+'</div><h1 class="h1">'+(scored?totalLabel(f):'Review evidence')+'</h1></div>'+strip+'</div><div class="q"><nav class="qlist">'+viewsQ.map(([n,d],j)=>'<button class="qi '+(q===j?'on':'')+'" data-q="'+j+'"><span class="qn">'+String(j+1).padStart(2,'0')+'</span><span><b>'+n+'</b><small>'+d+'</small></span></button>').join('')+'</nav><section class="qmain"><h2 class="qmsg">'+title+'</h2>'+h+'</section><aside class="qside" id="inspectResult">'+side+'</aside></div></div>';
+ el.innerHTML='<div class="wrap">'+compareIntro(f)+'<div class="q"><nav class="qlist">'+viewsQ.map(([n,d],j)=>'<button class="qi '+(q===j?'on':'')+'" data-q="'+j+'"><span class="qn">'+String(j+1).padStart(2,'0')+'</span><span><b>'+n+'</b><small>'+d+'</small></span></button>').join('')+'</nav><section class="qmain"><h2 class="qmsg">'+title+'</h2>'+h+'</section><aside class="qside" id="inspectResult">'+side+'</aside></div></div>';
+ activateStyles(el);
  $$('[data-q]',el).forEach(b=>b.onclick=()=>{this.index=+b.dataset.q;this.render();el.scrollTop=0});
  $$('[data-ins]',el).forEach(b=>b.onclick=()=>{const out=$('#inspectResult');out.innerHTML=insight[b.dataset.ins]+note(f.judge_map||'')+paperButtons();out.scrollTop=0;if(innerWidth<=1100)out.scrollIntoView({block:'start'})});
 }};
@@ -1856,9 +1927,9 @@ const Report={render(){
  if(pending('report'))return;
  const f=finished;
  $('#pg-report').innerHTML=wrap('Investigation report',card('<h2 class="h2">'+esc(f.mode)+' · '+esc(f.depth)+'</h2><p>'+esc(f.task)+'</p>'+esc(f.access)+paperButtons())+
- '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({Executive:'Decision brief and scorecard',Scientific:'Reviews, evidence and limitations',Technical:'Execution and token ledger'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
+ '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({Executive:'One-page verdict',Scientific:'Answer pairs · up to two pages',Technical:'One-page run summary'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
  downloads.filter(d=>!d.name.endsWith('.pdf')).map(d=>'<a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">'+esc(d.name)+'</a>').join(' ')+
- Object.entries(f.checks).map(([k,v])=>card('<b>'+esc(k)+'</b> · '+esc(v))).join('')+Object.keys(f.reviews).map(k=>answer(k,k==='Evaluator'?k+' · '+f.judge_map:k)).join('')+
+ Object.entries(f.checks).map(([k,v])=>card('<b>'+esc(k)+'</b> · '+esc(v))).join('') +'<details class="adv"><summary>Read the complete reviews</summary>'+Object.keys(f.reviews).map(k=>answer(k,k==='Evaluator'?k+' · '+f.judge_map:k)).join('')+'</details>'+
  card('<h2>Evidence register</h2>'+f.papers.map(p=>'<p>'+esc(p.id+' · '+p.source+' · '+p.title)+' '+(/^https?:\/\//i.test(p.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(p.url)+'">Open source ↗</a>':'')+'</p>').join('')+Object.entries(f.evidence).map(([key,value])=>'<details id="ref-'+esc(key)+'"><summary>'+esc(key)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(value,null,2))+'</pre></details>').join('')));
 }};
 document.addEventListener('click',e=>{

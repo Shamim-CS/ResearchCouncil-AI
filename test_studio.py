@@ -128,9 +128,10 @@ class Reports(unittest.TestCase):
             self.assertEqual('Evaluator' in r['reviews'],depth=='Standard')
             files=display(r)[-1]
             self.assertEqual(r['comparison']['markers']['Brier score'][1],'—')
-            self.assertEqual(len(reporting.preview(files,'Executive')),2)
+            self.assertEqual(len(reporting.preview(files,'Executive')),1)
             for path in files[:3]:
                 with pymupdf.open(path) as doc:
+                    self.assertLessEqual(len(doc),2)
                     body=' '.join(p.get_text() for p in doc)
                     self.assertIn('RESEARCHCOUNCIL',body)
                     self.assertNotIn('dropout',body)

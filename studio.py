@@ -256,6 +256,7 @@ def display(r):
         folder=Path(tempfile.mkdtemp(prefix='research-'))
         r['generated']=reporting.datetime.now(reporting.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
         r['comparison']=reporting.analyze(r)
+        r['digest']=reporting.digest(r)
         if r['mode']=='Compare Both':
             compare=live.quality(r)+compare+reporting.benchmark(r)
             if 'Evaluator' in r['reviews']: compare+=review_html(r,['Evaluator'])

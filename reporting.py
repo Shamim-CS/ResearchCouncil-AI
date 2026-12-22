@@ -4,9 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from html import escape
 
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, PageBreak, Spacer, Flowable
 from reportlab.lib import colors
-from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
@@ -98,206 +96,136 @@ def benchmark(r):
     if r.get('judge_map'): h+='<p>Optional AI review · '+escape(r['judge_map'])+'</p>'
     return h+'</div>'
 
-def para(s,size=10,bold=False,color=INK,space=6,link=None):
-    t=escape(re.sub(r'[\x00-\x08\x0b-\x1f]',' ',str(s)))
-    if link and re.match(r'^https?://[a-zA-Z0-9.-]+/',link) and not re.search(r'[\s<>"]',link):
-        t=f'<link href="{escape(link,quote=True)}" color="{BLUE}">{t}</link>'
-    style=ParagraphStyle('body',fontName=BOLD if bold else FONT,fontSize=size,leading=size*1.42,
-                         textColor=colors.HexColor(color),spaceAfter=space,keepWithNext=size>=13)
-    return Paragraph(t,style)
+def priority(row):
+    a,b=row['General'],row['Chair']
+    return (-bool(a['quote'] and b['quote']),-abs((a['depth'] or 0)-(b['depth'] or 0)),-bool(a['quote'] or b['quote']))
 
-def grid(headers,rows,widths):
-    values=[[para(x,8.5,i==0,'#FFFFFF' if not i else INK,0) for x in row] for i,row in enumerate([headers]+rows)]
-    return Table(values,colWidths=widths,repeatRows=1,splitInRow=1,style=TableStyle([
-        ('BACKGROUND',(0,0),(-1,0),colors.HexColor(INK)),
-        ('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.HexColor('#EDF4F4'),colors.white]),
-        ('VALIGN',(0,0),(-1,-1),'TOP'),('TOPPADDING',(0,0),(-1,-1),6),('BOTTOMPADDING',(0,0),(-1,-1),6)]))
 
-class Bars(Flowable):
-    def __init__(self,r):
-        super().__init__()
-        self.width,self.height=504,118
-        self.usage=r['usage']
-    def draw(self):
-        c=self.canv
-        for j,(name,k) in enumerate(METRICS):
-            y=96-j*26
-            c.setFillColor(colors.HexColor(INK))
-            c.setFont(BOLD,9)
-            c.drawString(0,y,name)
-            vals=[self.usage.get(side,{}).get(k) or 0 for side in ('Single','Council')]
-            for i,val in enumerate(vals):
-                c.setFillColor(colors.HexColor([BLUE,TEAL][i]))
-                c.rect(118,y+5-i*9,370*val/(max(vals) or 1),6,stroke=0,fill=1)
-
-class ScoreBars(Flowable):
-    """Fixed scale for both answers, including zero ratings."""
-    def __init__(self,r):
-        super().__init__()
-        self.r=r
-        self.width,self.height=504,25*len(r['scores'])+24
-
-    def draw(self):
-        c=self.canv
-        c.setFont(BOLD,9)
-        for x,label in [(0,'Dimension'),(146,'Weight'),(208,'Single agent'),(366,'Council')]:
-            c.drawString(x,self.height-12,label)
-        for i,(name,values) in enumerate(self.r['scores'].items()):
-            y=self.height-32-25*i
-            c.setFillColor(colors.HexColor(INK))
-            c.drawString(0,y,name)
-            c.drawString(146,y,str(self.r['weights'][name])+'%')
-            for j,(x,v) in enumerate(zip([208,366],values)):
-                c.setFillColor(colors.HexColor('#E8ECF3'))
-                c.roundRect(x,y-1,102,9,3,stroke=0,fill=1)
-                c.setFillColor(colors.HexColor([TEAL,'#5146D6'][j]))
-                if v:c.roundRect(x,y-1,102*v/5,9,3,stroke=0,fill=1)
-                c.drawString(x+112,y,str(v))
+def digest(r):
+    """Only use dimensions scored for both, ordered by their weighted effect."""
+    scores=r.get('scores',{})
+    weights=r.get('weights',{})
+    totals=r.get('totals')
+    denom=sum(weights.get(k,1) for k in scores) or 1
+    order=[]
+    for k,(a,b) in scores.items():
+        effect=round(20*(b-a)*weights.get(k,1)/denom,2)
+        order.append(dict(key=k,single=a,council=b,effect=effect))
+    order.sort(key=lambda d:-abs(d['effect']))
+    title='No paired rating'
+    if totals:
+        delta=round(totals[1]-totals[0],1)
+        title=('Equal scores' if delta==0 else
+               ('Council' if delta>0 else 'Single agent')+f' leads by {abs(delta):g} points')
+    elif r['mode']!='Compare Both':
+        title=r['mode']+' review'
+    facts=[]
+    for role,label in [('General','Single agent'),('Chair','Council')]:
+        other='Chair' if role=='General' else 'General'
+        unique=next((x for x in r.get('contrasts',[]) if (x[role]['depth'] or 0)>0 and x[other]['depth']==0),None)
+        better=next((d for d in order if d['effect']*(1 if role=='Chair' else -1)>0),None)
+        if unique: facts.append([label+' only',unique['topic']])
+        elif better: facts.append([label+' advantage',better['key']])
+        elif totals: facts.append([label,'No higher rating on a scored criterion.'])
+    missed=next((x['topic'] for x in r.get('contrasts',[]) if x['General']['depth']==x['Chair']['depth']==0),None)
+    if missed:facts.append(['Both missed',missed])
+    elif scores:
+        low=min(scores,key=lambda k:sum(scores[k]))
+        facts.append(['Lowest combined score',low+'  ('+str(scores[low][0])+' and '+str(scores[low][1])+' out of 5)'])
+    return dict(title=title,order=order,facts=facts)
 
 
 def pdf(r,kind,path):
-    a=r['comparison']
-    story=[]
-    add=story.append
-    def heading(x):add(para(x,15,True,TEAL,7))
-    def title(x):add(para(x,22,True,INK,10))
-    def gap():add(Spacer(1,12))
-    def page():add(PageBreak())
-    def performance():
-        add(grid(['Metric','Single','Council','Council / single'],a['metrics'],[135,115,115,139]))
-        gap()
-        if a['paired'] and not (kind=='Executive' and r.get('scores')):
-            add(para('Blue / upper = Single     •     Teal / lower = Council     •     Each row has its own scale',9,False,GREY))
-            add(Bars(r))
-        add(para('Group time excludes initial retrieval. Calls and token budgets may differ. Estimates exclude external fees. Missing readings appear as a dash.',9,False,GREY))
-    def findings(role):
-        x=r['reviews'][role]
-        heading(role if role!='General' else 'Single Agent')
-        add(para(x['summary']))
-        for j,f in enumerate(x['findings'],1):
-            add(para(str(j)+'   '+f['observation'],10,True))
-            add(para('Next step   '+f['action']))
-            add(para('Sources   '+(', '.join(f['sources']) or 'No reference attached'),9,False,TEAL))
-        gap()
-    def decorate(c,doc):
-        c.setTitle('ResearchCouncil AI | '+kind)
-        c.setFillColor(colors.HexColor(TEAL))
-        c.rect(0,787,612,5,fill=1,stroke=0)
-        c.setFont(BOLD,10)
-        c.drawString(48,754,'RESEARCHCOUNCIL   /   '+kind.upper())
-        c.setFont(FONT,9)
-        c.drawRightString(564,754,r['generated']+'   •   '+('Partial' if r['partial'] else 'Complete'))
-        c.setStrokeColor(colors.HexColor('#C5D5D7'))
-        c.line(48,46,564,46)
-        c.setFillColor(colors.HexColor(GREY))
-        c.drawString(48,28,short(r['model'],45)+'   /   '+r['depth']+'   /   '+r['mode'])
-        c.drawRightString(564,28,str(doc.page))
-    if kind=='Executive':
-        title('Investigation brief')
-        add(para(short(r['task'],360)))
-        if r.get('scores'):
-            heading('Blind rubric   /   0 to 5')
-            if r.get('totals'):
-                add(para('Weighted points out of 100   /   Single %s    Council %s' % tuple(r['totals'])))
-            add(ScoreBars(r))
-        add(para(r.get('access',''),9))
-        heading('Resource use')
-        performance()
-        if not r.get('scores'):add(para(a['verdict'],10,True))
-        add(para(f"Total estimated USD {r['estimated_usd']:.7f} across {r['calls']} calls. {len(r['papers'])} external records retained."))
-        if r['partial']:add(para(short(r['events'][-1],140),9,True))
-        page()
-        title('What the reviewers said')
-        for key,label in [('General','Single Agent'),('Chair','Council decision'),('Evaluator','Optional AI assessment')]:
-            if key in r['reviews']:
-                heading(label)
-                if key=='Evaluator':add(para(r['judge_map'],9))
-                add(para(short(r['reviews'][key]['summary'],205 if 'Evaluator' in r['reviews'] else 310)))
-        if a['markers']:
-            heading('Specific mentions')
-            for title_,idx in [('Single only',0),('Council only',1)]:
-                vals=[k for k,v in a['markers'].items() if v[idx]!='—' and v[1-idx]=='—']
-                add(para(title_+'    '+(', '.join(vals) or 'No unique terms detected'),9))
-        if not any(k in r['reviews'] for k in ('General','Chair')):
-            add(para('No final model answer. Inspect the evidence and activity log.'))
-        heading('Evidence and coverage')
-        add(para('Single   '+a['linked'][0]+'     /     Council   '+a['linked'][1],9))
-        if a['paired'] and a['topics']:
-            add(grid(['Topic','Single','Chair'],a['topics'],[190,157,157]))
-            gap()
-        add(para(NOTE,9,False,GREY))
-    elif kind=='Scientific':
-        title('Scientific review')
-        if r.get('totals'):
-            heading('Blind assessment   /   '+r['judge_map'])
-            add(para('Single %s    Council %s    /    100. Unscored dimensions excluded from both totals.' % tuple(r['totals'])))
-            for name,values in r['scores'].items():
-                add(para(f"{name} ({r['weights'][name]}%)    Single {values[0]}    Council {values[1]}",10,True))
-                add(para(r['reasons'].get(name,'')))
-            for row in r['contrasts']:
-                heading(row['topic'])
-                add(para(row['explanation']))
-                for key,label in [('General','Single'),('Chair','Council')]:
-                    if row[key]['quote']:add(para(label+'    '+row[key]['quote'],9))
-            page()
-        if r.get('checks'):
-            heading(r['access'])
-            for name,detail in r['checks'].items():add(para(name+' - '+detail))
-        heading('Original request')
-        add(para(r['task']))
-        heading('Comparison')
-        add(para(a['verdict']))
-        performance()
-        page()
-        title('Coverage and evidence')
-        add(para(NOTE))
-        if a['topics']:add(grid(['Topic','Single','Chair'],a['topics'],[190,157,157]))
-        if a['paired']:
-            gap()
-            heading('Topic and citation overlap')
-            add(grid(list(a['terms']),[[', '.join(v) or '—' for v in a['terms'].values()],a['citations']],[168]*3))
-        gap()
-        heading('Scientific checks for the reader')
-        add(para('Check each novelty claim against the closest study. Confirm target timing and dataset availability. Compare the proposed baselines, metrics and stopping criteria. Count distinct testable contributions against the original request.'))
-        if a['markers']:
-            page()
-            title('Specific mentions')
-            add(para('Excerpts from the first matching finding or summary. A dash means no keyword hit. Terms can appear in different contexts.'))
-            add(grid(['Term','Single','Chair'],[[k]+v for k,v in a['markers'].items()],[100,202,202]))
-        if 'Evaluator' in r['reviews']:
-            add(para('Model-assisted judgment, not expert validation. '+r['judge_map'],10,True))
-            findings('Evaluator')
-        if r['reviews']:
-            page()
-            title('Final answers and specialist reviews')
-            for role in dict.fromkeys(['General','Chair']+list(r['reviews'])):
-                if role in r['reviews'] and role!='Evaluator':findings(role)
-        page()
-        title('Evidence register')
-        add(para('An ID confirms that a record was available. It does not verify the claim. Open linked titles to inspect originals.'))
-        for item in r['papers']:
-            add(para(f"{item['id']}   /   {item.get('year') or 'Undated'}     {item['title']}",10,True,link=item.get('url')))
-            add(para(short(item.get('excerpt') or 'Metadata only',350),9,False,GREY))
-        for k,v in r['evidence'].items():
-            if k.startswith('D') and isinstance(v,str):add(para(k+'   '+v,9))
-        if r['audit']:add(para('DATA   '+json.dumps(r['audit'],ensure_ascii=False),9))
-        if not r['evidence']:add(para('No evidence entries were supplied.'))
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.lib.utils import simpleSplit
+    c=Canvas(str(path),pagesize=(720,540))
+    c.setTitle('ResearchCouncil | '+kind)
+    navy='#14243B'
+    slate='#52647B'
+    purple='#5445BD'
+    d=r.get('digest') or digest(r)
+    def box(x,y,w,h,color):
+        c.setFillColor(colors.HexColor(color))
+        c.roundRect(x,y,w,h,9,fill=1,stroke=0)
+    def txt(x,y,value,size=13,color=navy,bold=False,width=648,lines=1):
+        font=BOLD if bold else FONT
+        text=' '.join(str(value).split())
+        wrapped=simpleSplit(text,font,size,width)
+        for i,line in enumerate(wrapped[:lines]):
+            if len(wrapped)>lines and i==lines-1:
+                line=line.rstrip()
+                while line and pdfmetrics.stringWidth(line+'...',font,size)>width:line=line[:-1]
+                line+='...'
+            c.setFillColor(colors.HexColor(color))
+            c.setFont(font,size)
+            c.drawString(x,y-i*(size+4),line)
+    if kind=='Scientific' and r.get('contrasts'):
+        pairs=sorted(r['contrasts'],key=priority)[:4]
+        for page in range(0,len(pairs),2):
+            box(0,0,720,540,'#F3F6FA')
+            txt(32,504,'RESEARCHCOUNCIL    /    ANSWER COMPARISON',11,purple,True)
+            txt(590,504,f'{page//2+1} of {(len(pairs)+1)//2}',11,slate)
+            txt(32,464,d['title'],23,navy,True)
+            txt(32,437,'Single agent',13,TEAL,True)
+            txt(251,437,'Council',13,purple,True)
+            txt(470,437,'AI judge',13,navy,True)
+            for i,row in enumerate(pairs[page:page+2]):
+                y=245-183*i
+                box(32,y,656,170,'#FFFFFF')
+                txt(46,y+144,row['topic'],14,navy,True,625)
+                for j,key in enumerate(['General','Chair']):
+                    v=row[key]
+                    line='“'+v['quote']+'”' if v['quote'] else ('Marked absent by judge' if v['depth']==0 else 'No verified excerpt')
+                    txt(46+j*218,y+117,line,12,navy,False,192,6)
+                txt(482,y+117,row['explanation'],12,navy,False,190,6)
+            txt(32,28,r.get('judge_map','')+'    /    Selected excerpts. Full answers in Report.    '+r.get('generated','')+'',10,slate)
+            c.showPage()
+        c.save()
+        return
+    box(0,0,720,540,'#F3F6FA')
+    txt(32,505,'RESEARCHCOUNCIL    /    '+kind.upper(),11,purple,True)
+    txt(504,505,r.get('generated',''),10,slate)
+    txt(32,457,d['title'] if kind=='Executive' else ('Research findings' if kind=='Scientific' else 'Run summary'),26,navy,True)
+    txt(32,426,r['task'],13,slate,False,650,2)
+    totals=r.get('totals')
+    if kind=='Executive' and totals:
+        box(32,270,656,118,'#FFFFFF')
+        txt(50,366,'WEIGHTED QUALITY    /    100',10,slate,True)
+        for i,(name,v,col) in enumerate(zip(['Single agent','Council'],totals,[TEAL,purple])):
+            y=329-36*i
+            txt(50,y,name,14,col,True)
+            box(187,y-3,406,16,'#E9EDF5')
+            if v:box(187,y-3,406*v/100,16,col)
+            txt(609,y-1,f'{v:g}',17,col,True)
+        for i,(a,b) in enumerate(d['facts'][:3]):
+            x=32+222*i
+            box(x,142,212,110,'#FFFFFF')
+            txt(x+13,228,a,11,[TEAL,purple,slate][i],True,187)
+            txt(x+13,203,b,13,navy,True,185,3)
+        top=next((v for v in d['order'] if v['effect']),None)
+        msg=r.get('reasons',{}).get(top['key']) if top else None
+        txt(32,114,'BIGGEST SCORE DIFFERENCE   /   '+top['key'].upper() if top else 'INTERPRETATION',11,purple,True)
+        txt(32,91,(r.get('judge_map','')+'  |  '+msg) if msg else 'The scores alone cannot establish which approach will perform better on a new task.',13,navy,False,650,2)
     else:
-        title('Execution record')
-        add(para('Routes   '+' / '.join(r['routes'])))
-        add(para(f"Estimated USD {r['estimated_usd']:.7f} of {r['limits']['budget']:.2f} target. Feedback rounds {r['rounds']}. Rates per million {r['rates_per_million']}."))
-        heading('Usage by call')
-        rows=[[x['role'],*[str(x[k]) if x[k] is not None else '—' for k in ('input','output','thinking','total')],number(x['estimated_usd'],'usd')] for x in r['ledger']]
-        if rows:add(grid(['Role','Input','Output','Thinking','Total','Est. USD'],rows,[120,70,70,70,74,100]))
-        else:add(para('No individual call ledger available.'))
-        gap()
-        performance()
-        heading('Activity')
-        for e in r['events']:add(para(e,9))
-        if r['audit']:
-            heading('Data checks')
-            add(para(json.dumps(r['audit'],ensure_ascii=False),9))
-    SimpleDocTemplate(str(path),pagesize=(612,792),leftMargin=48,rightMargin=48,topMargin=60,bottomMargin=54).build(story,onFirstPage=decorate,onLaterPages=decorate)
+        reviews=r['reviews']
+        if kind=='Technical':
+            items=[('Model usage',f"{r['calls']} calls   /   {r['tokens']} reported tokens   /   USD {r['estimated_usd']:.6f} estimated"),
+                   ('Evidence',f"{len(r['papers'])} papers retained. {len(r['checks'])} custom checks. {r['rounds']} feedback rounds."),
+                   ('Run status',r['events'][-1])]
+        else:
+            items=list(r.get('checks',{}).items())
+            if reviews:
+                items=[(label,reviews[k]['summary']) for k,label in [('General','Single agent'),('Chair','Council'),('Evaluator','Judge   /   '+r.get('judge_map',''))] if k in reviews]+items
+            if not items:items=[('Evidence',f"{len(r['papers'])} papers retained. {len(r['evidence'])} evidence entries. See Report for details.")]
+            if kind=='Executive' and r['mode']=='Compare Both':items.insert(0,('Scoring unavailable',next((v for v in r['events'] if 'evaluation skipped' in v),'Both final answers and a valid judge rating are required.')))
+        for i,(name,body) in enumerate(items[:3]):
+            y=283-113*i
+            box(32,y,656,101,'#FFFFFF')
+            txt(49,y+76,name,12,purple,True,620)
+            txt(49,y+52,body,13,navy,False,617,3)
+    txt(32,24,('Partial run   /   ' if r.get('partial') else '')+r.get('access','')+('   /   One AI assessment' if totals else '')+'   /   Full details in the app',10,slate)
+    c.showPage()
+    c.save()
 
 def preview(paths,kind):
     import pymupdf

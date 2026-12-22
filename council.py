@@ -93,7 +93,9 @@ short explanations in that order comparing both answers. In contrasts return up 
 ten rows, including each main requested deliverable (kind requirement), key findings
 (kind finding), and weaknesses identified in the proposal (kind weakness).
 For each, rate depth 0 absent, 1 mentioned, 2 explained, 3 supported in detail.
-Give a verbatim excerpt under 18 words from each answer or empty if absent.
+Give a short exact quote of at most 14 words from each answer, empty only if absent.
+For each pair explain the practical difference in one plain sentence under 18 words.
+Use A and B for labels. Avoid jargon. Prioritize concrete differences and any shared omissions.
 Use concise topic names and explanations. Do not infer identity or invent evidence.
 Keep the full response under 2400 tokens. Put numerical ratings only in structured fields."""
         self.calls+=1

@@ -44,7 +44,7 @@ class LiveTests(unittest.TestCase):
             out=display(r)
             self.assertIn('Rigor',out[4])
             with pymupdf.open(out[-1][0]) as pdf:
-                self.assertIn('Rigor',pdf[0].get_text())
+                self.assertIn('WEIGHTED QUALITY',pdf[0].get_text())
             html,key=blind(r)
             self.assertIn('Answer A',html)
             self.assertIn('Council',reveal('B',key))
@@ -53,3 +53,21 @@ class LiveTests(unittest.TestCase):
         xml=b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Example</title><published>2026</published><id>https://arxiv.org/abs/1234.56789</id></entry></feed>'
         with patch('evidence.get',return_value=xml):
             self.assertEqual(list(search('arXiv','education'))[0]['title'],'Example')
+
+class ReportLimitTests(unittest.TestCase):
+    def test_long_comparison(self):
+        import reporting, tempfile
+        from pathlib import Path
+        pair=dict(topic='Topic '*60,General=dict(quote='word '*200,depth=1),
+                  Chair=dict(quote='word '*200,depth=3),explanation='why '*100,kind='finding')
+        r=dict(mode='Compare Both',task='question '*100,generated='',totals=[60,80],
+               scores={'Rigor':[3,4]},weights={'Rigor':15},reviews={},checks={},events=['Done'],
+               estimated_usd=0,calls=2,tokens=2,rounds=0,papers=[],contrasts=[pair]*12)
+        with tempfile.TemporaryDirectory() as tmp:
+            for kind in reporting.KINDS:
+                path=Path(tmp)/(kind+'.pdf')
+                reporting.pdf(r,kind,path)
+                with pymupdf.open(path) as doc:
+                    self.assertEqual(len(doc),2 if kind=='Scientific' else 1)
+                    for page in doc:
+                        self.assertTrue(page.get_text().strip())
