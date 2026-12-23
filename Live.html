@@ -1842,27 +1842,41 @@ function activateStyles(el){
  $$('[data-style]',el).forEach(b=>b.onclick=()=>{Quality.style=+b.dataset.style;Quality.render();el.scrollTop=0});
 }
 const modesQ=['Answer pairs','Presentation','Detailed charts'];
+const resultCSS='<style>.v7grid,.v7stats,.v7hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}.v7stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.v7hero{background:linear-gradient(110deg,var(--single-soft),var(--surface),var(--multi-soft));grid-template-columns:1fr 1.6fr 1fr;align-items:center;text-align:center;padding:18px;border-radius:18px}.v7hero svg{max-height:138px;width:100%}.v7hero h2{font-size:25px;letter-spacing:-.6px}.v7box{background:var(--surface);border:1px solid var(--line2);padding:17px;border-radius:15px;overflow-wrap:anywhere;color:var(--ink);text-align:left}.v7box h3{margin:0 0 12px}.v7box svg{max-height:365px;width:100%}.v7tabs{display:flex;gap:5px;flex-wrap:wrap;margin:15px 0}.v7tabs .sel{color:white;background:#674ad9}.v7bar{display:block;height:8px;border-radius:5px;margin:5px 0}.v7stats strong{display:block;font-size:22px;margin-top:8px}.v7box [data-ins],button.v7box{cursor:pointer}.v7box button:hover,button.v7box:hover{background:var(--multi-soft)}.v7event{border-left:2px solid var(--multi);padding:7px 13px;line-height:1.5}.v7event b{color:var(--multi)}@media(max-width:800px){.v7grid{grid-template-columns:1fr}.v7hero{grid-template-columns:1fr 1fr}.v7hero section{grid-area:2/1/3/3}}</style>';
+const vbox=(s,b)=>'<div class="v7box"><h3>'+s+'</h3>'+b+'</div>',vgrid=(a,b)=>'<div class="v7grid">'+a+b+'</div>';
+const vbar=(n,m,j)=>'<i class="v7bar" style="background:var(--'+(j?'multi':'single')+');width:'+100*n/(m||1)+'%"></i>';
+function vGauge(n,j){
+ const color='var(--'+(j?'multi':'single')+')';
+ return `<div><svg viewBox="0 0 160 150"><circle cx="80" cy="75" r="61" stroke="var(--line2)" stroke-width="12" fill="none"/><circle cx="80" cy="75" r="61" fill="none" stroke="${color}" stroke-width="12" pathLength="100" stroke-dasharray="${n} 100" transform="rotate(-90 80 75)"/><text x="80" y="82" text-anchor="middle" font-size="34" font-weight="700" fill="${color}">${n}</text><text x="80" y="103" text-anchor="middle" fill="var(--ink)" font-size="12">of 100</text></svg><b style="color:${color}">${j?'Council':'Single agent'}</b></div>`
+}
+function vHero(f){
+ if(!f.totals)return card(esc(f.digest.title)+' · '+esc(f.events.find(e=>e.includes('evaluation skipped'))||'No paired ratings available.'));
+ const lead=f.digest.order.find(d=>d.effect);
+ return '<div class="v7hero">'+vGauge(f.totals[0],0)+'<section><div class="k">AI judge · '+f.digest.order.length+' of 8 criteria</div><h2>'+esc(f.digest.title)+'</h2><p>'+esc(lead?(f.reasons[lead.key]||lead.key):'Equal weighted ratings on the available criteria.')+'</p><small>'+esc(f.judge_map)+' · One run</small></section>'+vGauge(f.totals[1],1)+'</div>';
+}
+function vUsage(f){
+ const a=f.usage?.Single,b=f.usage?.Council;
+ if(!a||!b)return '';
+ let s='';
+ if(f.totals){
+ const max=Math.max(a.usd,b.usd,.000001),m=Math.max(a.tokens||0,b.tokens||0,1);
+ s='<svg viewBox="0 0 480 265"><path d="M58 35V217H440" fill="none" stroke="var(--ink)"/><g fill="var(--ink)" font-size="12"><text x="4" y="20">Quality / 100</text><text x="40" y="235">$0</text><text x="354" y="239">$'+max.toFixed(6)+'</text><text x="170" y="255">Estimated cost</text>'+[0,50,100].map(n=>'<text x="20" y="'+(218-n*1.78)+'">'+n+'</text>').join('')+'</g>'+[a,b].map((u,j)=>'<circle cx="'+(58+360*u.usd/max)+'" cy="'+(214-f.totals[j]*1.78)+'" r="'+Math.max(4,24*Math.sqrt(u.tokens/m))+'" opacity=".7" fill="var(--'+(j?'multi':'single')+')"><title>'+(j?'Council':'Single')+' · '+(u.tokens??'Unreported')+' tokens · '+f.totals[j]+'/100</title></circle>').join('')+'</svg><p class="small">Larger circles indicate more tokens. Evaluation excluded.</p>'
+ }
+ return vgrid(vbox('Quality and cost',s||'No paired judge score.'),vbox('Single agent / Council',['calls','tokens','seconds','usd'].filter(k=>a[k]!=null&&b[k]!=null).map(k=>'<b>'+(k==='usd'?'Estimated USD':k)+'</b>'+pairbars(a[k],b[k],Math.max(a[k],b[k],.000001))+(k==='usd'?'<small>$'+a.usd.toFixed(6)+' / $'+b.usd.toFixed(6)+'</small>':'')).join('')))
+}
 const Quality={index:0,style:0,render(){
  if(pending('quality'))return;
  const f=finished,rows=Object.entries(f.scores||{}),a=f.comparison,parts=f.contrasts||[],q=this.index;
- const panel=$('#pg-quality');
- if(this.style!==2){
-    panel.innerHTML='<div class="wrap">'+compareIntro(f)+(this.style===0?pairSheet(f):shortView(f))+'</div>';
-    activateStyles(panel);return
- }
  const scored=!!f.totals,missing='No paired scores. Enable the judge in Compare Both and allow a spare call. '+esc(f.events.filter(x=>x.includes('evaluation skipped')).join(' '));
  const insight=[],pick=(heading,body,html)=>{const id=insight.push('<h3>'+esc(heading)+'</h3>'+body)-1;return '<button class="pick" data-ins="'+id+'">'+html+'</button>'};
  const note=(s)=>'<p class="small muted">'+esc(s)+'</p>';
- const dims=rows.map(([k,v])=>pick(labels[k],'<p>'+esc(f.reasons[k]||'No explanation returned.')+'</p>'+pairbars(...v)+note('Original weight '+f.weights[k]+'% · '+f.judge_map),'<b>'+esc(labels[k])+'</b> · '+f.weights[k]+'%'+pairbars(...v))).join('');
- const cell=n=>'<span class="heat" style="background:color-mix(in srgb,var(--multi) '+(n*17||0)+'%,var(--surface))">'+(['Absent','Mentioned','Explained','Detailed'][n]||'Unknown')+'</span>';
+ rows.forEach(([k,v])=>insight.push('<h3>'+esc(labels[k])+'</h3><p>'+esc(f.reasons[k]||'No explanation returned.')+'</p>'+pairbars(...v)+note('Weight '+f.weights[k]+'%')));
+ const cell=n=>n==null?'Unknown':'<span class="heat" style="background:color-mix(in srgb,var(--multi) '+(n*17||0)+'%,var(--surface))">'+(['Absent','Mentioned','Explained','Detailed'][n]||'Unknown')+'</span>';
  const partition=r=>[r.General.depth,r.Chair.depth].some(x=>x===null)?'Unknown':r.General.depth&&r.Chair.depth?'Both':r.General.depth?'Single only':r.Chair.depth?'Council only':'Neither';
  const compare=(r)=>pick(r.topic,'<p>'+esc(r.explanation)+'</p>'+['General','Chair'].map((k,j)=>'<h4>'+(j?'Council':'Single agent')+'</h4><p>'+esc(r[k].quote||'No matching excerpt supplied.')+'</p>').join(''),'<div class="hm"><b>'+esc(r.topic)+'</b>'+cell(r.General.depth)+cell(r.Chair.depth)+'</div>');
  const table=parts=>'<div class="hm"><small>Topic</small><b>Single</b><b>Council</b></div>'+parts.map(compare).join('');
- let h='',title=viewsQ[q][0];
- if(!q){
-  h=scored?pairbars(...f.totals,100)+note('Weighted score out of 100 · Select a criterion below.')+f.digest.order.slice(0,3).map(d=>'<button class="pick" data-ins="'+rows.findIndex(x=>x[0]===d.key)+'"><b>'+esc(labels[d.key])+'</b><p>Single '+d.single+' / 5 · Council '+d.council+' / 5</p></button>').join(''):missing;
- }else if(q<3)h=!scored?missing:q===1?chartBars(rows):radar(rows);
- else if([3,4,5,6].includes(q)){
+ let h='';
+ if([3,4,5].includes(q)){
   const filtered=parts.filter(r=>q===5||r.kind===({3:'requirement',4:'finding',6:'weakness'})[q]);
   h=note('AI judge annotations on the final answers. Select a row to check excerpts. A mention alone does not establish correctness.');
   const slot=r=>insight.push('<h3>'+esc(r.topic)+'</h3><p>'+esc(r.explanation)+'</p>'+['General','Chair'].map((k,j)=>'<h4>'+(j?'Council':'Single agent')+'</h4><p>'+esc(r[k].quote||'No exact excerpt verified.')+'</p>').join(''))-1;
@@ -1891,25 +1905,33 @@ const Quality={index:0,style:0,render(){
    const height=links.length*52+24;
    h+='<svg viewBox="0 0 510 '+height+'" style="width:100%">'+links.map((l,i)=>{
     const y=i*52+34;
-    return '<g style="cursor:pointer;pointer-events:bounding-box" data-ins="'+l.idx+'"><path d="M170 '+y+' C 270 '+y+' 260 '+height/2+' 365 '+height/2+'" stroke="var(--multi)" stroke-opacity=".38" fill="none" stroke-width="'+(3+Math.min(6,l.n)*3)+'"/><rect x="0" y="'+(y-18)+'" width="172" height="36" rx="8" fill="var(--multi-soft)"/><text x="8" y="'+(y+5)+'" font-size="14" fill="var(--ink)">'+esc(l.name)+' · '+l.n+'</text></g>'
+    return '<g style="cursor:pointer;"><path d="M170 '+y+' C 270 '+y+' 260 '+height/2+' 365 '+height/2+'" stroke="var(--multi)" stroke-opacity=".38" fill="none" stroke-width="'+(3+Math.min(6,l.n)*3)+'"/><rect data-ins="'+l.idx+'" x="0" y="'+(y-18)+'" width="172"  height="36" rx="8" fill="var(--multi-soft)"/><text pointer-events="none" x="8" y="'+(y+5)+'" font-size="14" fill="var(--ink)">'+esc(l.name)+' · '+l.n+'</text></g>'
    }).join('')+'<rect x="365" y="'+(height/2-25)+'" width="142" height="50" rx="10" fill="var(--multi-soft)"/><text x="382" y="'+(height/2+5)+'" fill="var(--ink)">Chair review</text></svg>'+note('Line width increases with shared source IDs.');
   }
   h+='<details><summary>Read the final review</summary>'+answer('Chair','Council')+'</details>';
- }else if(q===8)h=shortView(f)+'<details><summary>Read full assessments</summary>'+answer('Evaluator','Judge · '+(f.judge_map||''))+answer('General','Single agent')+answer('Chair','Council')+'</details>';
- else{
-  h=note('Resource costs exclude retrieval fees. A single run cannot establish typical performance.')+(scored?pairbars(...f.totals,100):missing);
-  for(const [k,l] of [['calls','Model calls'],['tokens','Reported tokens'],['seconds','Seconds'],['usd','Estimated USD']]){
-   const x=f.usage.Single?.[k],y=f.usage.Council?.[k];
-   if(x!=null&&y!=null)h+='<h3>'+l+'</h3>'+pairbars(x,y,Math.max(x,y,0.000001));
-  }
-  h+=card('All calls including evaluation · $'+f.estimated_usd.toFixed(6));
  }
  const side='<h3>How to interpret this view</h3><p>'+esc(f.access)+'</p><p>Single and Council use the same model. Budgets and tool access may differ.</p>'+note(f.judge_map||'No judge result')+paperButtons()+'<p><button class="btn" data-go="report">Open reports</button></p>';
+ const tabs=['Overview','Capabilities','Coverage','Discoveries','Evidence','Contributions','Answer pairs','Efficiency'],keys=[0,1,3,4,5,7,8,9];
+ const group=parts.filter(r=>r.kind==='finding'),req=parts.filter(r=>r.kind==='requirement');
+ const counts=fn=>['General','Chair'].map((k,j)=>fn(k,j));
+ function tile(n,z,id){
+ const m=z?Math.max(1,...z):1;
+ return '<button class="v7box" data-q="'+id+'">'+n+' ↗<strong>'+(z?'<span style="color:var(--single)">'+z[0]+'</span> / <span style="color:var(--multi)">'+z[1]+'</span>'+vbar(z[0],m,0)+vbar(z[1],m,1):'—')+'</strong></button>'}
+ const ratings=rows.length?vgrid(vbox('Capability profile',radar(rows)),vbox('Ratings out of five',rows.map(([k,v],i)=>'<button class="pick" data-ins="'+i+'"><b>'+esc(labels[k]||k)+'</b> · '+v.join(' / ')+vbar(v[0],5,0)+vbar(v[1],5,1)+'</button>').join(''))):card(missing);
+ if(q===0)h=vHero(f)+'<div class="v7stats">'+tile('Criteria won',scored?counts((k,j)=>rows.filter(([,v])=>v[j]>v[1-j]).length):null,1)+tile('Requirements explained',req.length?counts(k=>req.filter(r=>r[k].depth>=2).length):null,3)+tile('Unique findings',group.length?['Single only','Council only'].map(k=>group.filter(r=>partition(r)===k).length):null,4)+tile('Model calls',f.usage.Single&&f.usage.Council?[f.usage.Single.calls,f.usage.Council.calls]:null,9)+'</div>'+ratings;
+ if(q===1)h=ratings;
+ if(q===3)h=vbox('Requirement coverage',h)+'<details class="adv"><summary>Weaknesses</summary>'+table(parts.filter(r=>r.kind==='weakness'))+'</details>';
+ if(q===4&&group.length){
+ const names=['Single only','Both','Council only'];
+ h=vgrid(vbox('Findings identified by the judge','<svg viewBox="0 0 480 280"><circle cx="166" cy="135" r="116" fill="#9ce4d9"/><circle cx="314" cy="135" r="116" fill="#c7baff"/><path d="M240 46 A116 116 0 0 1 240 224 A116 116 0 0 1 240 46" fill="#9bbfec"/>'+names.map((n,j)=>{let set=group.filter(r=>partition(r)===n),id=insight.push('<h3>'+n+'</h3>'+set.map(r=>'<p>'+esc(r.topic)+' · '+esc(r.explanation)+'</p>').join(''))-1;return '<g data-ins="'+id+'" text-anchor="middle" fill="#192945"><text x="'+(118+j*122)+'" y="136" font-size="36">'+set.length+'</text><text x="'+(118+j*122)+'" y="162" font-size="14">'+n+'</text></g>'}).join('')+'</svg>'+note('Select a count. Circle areas are schematic.')),vbox('Finding index',h))}
+ if(q===5)h=vgrid(...['General','Chair'].map((k,i)=>vbox(i?'Council':'Single agent',(f.reviews[k]?.findings||[]).map(x=>'<div class="v7event">'+esc(x.observation)+'<p>↳ '+(x.sources.map(sourceLink).join(' ')||'No linked record')+'</p></div>').join('')||'No findings.')))+note('Source links are recorded citations. Check each claim against the original.')+'<details><summary>Topic depth</summary>'+h+'</details>';
+ if(q===7)h=vbox('Specialists and shared citations',h);
+ if(q===8)h=pairSheet(f);
+ if(q===9)h=vUsage(f)||h;
  const el=$('#pg-quality');
- el.innerHTML='<div class="wrap">'+compareIntro(f)+'<div class="q"><nav class="qlist">'+viewsQ.map(([n,d],j)=>'<button class="qi '+(q===j?'on':'')+'" data-q="'+j+'"><span class="qn">'+String(j+1).padStart(2,'0')+'</span><span><b>'+n+'</b><small>'+d+'</small></span></button>').join('')+'</nav><section class="qmain"><h2 class="qmsg">'+title+'</h2>'+h+'</section><aside class="qside" id="inspectResult">'+side+'</aside></div></div>';
- activateStyles(el);
+ el.innerHTML=wrap('Quality verdict',resultCSS+'<div class="row"><b style="color:var(--single)">● Single agent</b> <b style="color:var(--multi)">● Council</b> '+pdfButton('Scientific.pdf','Read report')+'</div><nav class="v7tabs">'+tabs.map((n,j)=>'<button class="btn sm '+(q===keys[j]?'sel':'')+'" data-q="'+keys[j]+'">'+n+'</button>').join('')+'</nav><div id="inspectResult" hidden class="v7box"></div>'+h+note(f.access)+'<details><summary>Scoring and full reviews</summary>'+side+answer('Evaluator','Judge')+answer('General','Single')+answer('Chair','Council')+'</details>');
  $$('[data-q]',el).forEach(b=>b.onclick=()=>{this.index=+b.dataset.q;this.render();el.scrollTop=0});
- $$('[data-ins]',el).forEach(b=>b.onclick=()=>{const out=$('#inspectResult');out.innerHTML=insight[b.dataset.ins]+note(f.judge_map||'')+paperButtons();out.scrollTop=0;if(innerWidth<=1100)out.scrollIntoView({block:'start'})});
+ $$('[data-ins]',el).forEach(b=>b.onclick=()=>{const out=$('#inspectResult');out.innerHTML=insight[b.dataset.ins]+note(f.judge_map||'')+paperButtons();out.hidden=false;out.scrollIntoView({block:'nearest'})});
 }};
 const Blind={render(){
  if(pending('blind'))return;
@@ -1926,8 +1948,8 @@ const Blind={render(){
 const Report={render(){
  if(pending('report'))return;
  const f=finished;
- $('#pg-report').innerHTML=wrap('Investigation report',card('<h2 class="h2">'+esc(f.mode)+' · '+esc(f.depth)+'</h2><p>'+esc(f.task)+'</p>'+esc(f.access)+paperButtons())+
- '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({Executive:'One-page verdict',Scientific:'Answer pairs · up to two pages',Technical:'One-page run summary'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
+ $('#pg-report').innerHTML=wrap('Investigation report',resultCSS+vHero(f)+card('<h2 class="h2">'+esc(f.mode)+' · '+esc(f.depth)+'</h2><p>'+esc(f.task)+'</p>'+esc(f.access)+paperButtons())+
+ '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({Executive:'One-page verdict',Scientific:'Visual comparison · up to five pages',Technical:'Run summary and activity · up to two pages'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
  downloads.filter(d=>!d.name.endsWith('.pdf')).map(d=>'<a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">'+esc(d.name)+'</a>').join(' ')+
  Object.entries(f.checks).map(([k,v])=>card('<b>'+esc(k)+'</b> · '+esc(v))).join('') +'<details class="adv"><summary>Read the complete reviews</summary>'+Object.keys(f.reviews).map(k=>answer(k,k==='Evaluator'?k+' · '+f.judge_map:k)).join('')+'</details>'+
  card('<h2>Evidence register</h2>'+f.papers.map(p=>'<p>'+esc(p.id+' · '+p.source+' · '+p.title)+' '+(/^https?:\/\//i.test(p.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(p.url)+'">Open source ↗</a>':'')+'</p>').join('')+Object.entries(f.evidence).map(([key,value])=>'<details id="ref-'+esc(key)+'"><summary>'+esc(key)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(value,null,2))+'</pre></details>').join('')));
@@ -1939,9 +1961,9 @@ document.addEventListener('click',e=>{
 });
 const Logs={render(){
  const f=finished||tick;
- $('#pg-logs').innerHTML=wrap('Logs and cost',card((f.calls||0)+' calls · '+(f.tokens||0)+' reported tokens · $'+Number(f.estimated_usd||f.usd||0).toFixed(6)+' estimated')+
- '<div class="lgrid">'+card('<h2>Event timeline</h2>'+(f.events||S.run.events.map(e=>e.title)).map((v,i)=>'<p><b>'+String(i+1).padStart(2,'0')+'</b> · '+esc(v)+'</p>').join('')+esc(failure))+
- card('<h2>Usage by role</h2>'+(f.ledger||[]).map(row=>'<p><b>'+esc(row.role)+'</b> · $'+row.estimated_usd.toFixed(6)+'<br>'+esc(row.total??'Unreported')+' tokens · '+esc(row.group)+'</p>').join('')+(finished?pdfButton('Technical.pdf','Read technical PDF'):'')+'</div>')+'</div>');
+ $('#pg-logs').innerHTML=wrap('Logs and cost',resultCSS+'<div class="v7stats">'+[['Model calls',f.calls??0],['Reported tokens',f.tokens||'—'],['Estimated USD','$'+Number(f.estimated_usd??f.usd??0).toFixed(6)]].map(([k,v])=>vbox(k,'<strong>'+esc(v)+'</strong>')).join('')+'</div>'+vUsage(f)+card((f.calls||0)+' calls · '+(f.tokens||0)+' reported tokens · $'+Number(f.estimated_usd||f.usd||0).toFixed(6)+' estimated')+
+ '<div class="lgrid">'+card('<h2>Event timeline</h2>'+(f.events||S.run.events.map(e=>e.title)).map((v,i)=>'<div class="v7event"><b>'+String(i+1).padStart(2,'0')+'</b> · '+esc(v)+'</div>').join('')+esc(failure))+
+ card('<h2>Usage by role</h2>'+(f.ledger||[]).map(row=>'<p><b>'+esc(row.role)+'</b> · $'+row.estimated_usd.toFixed(6)+'<br>'+esc(row.total??'Unreported')+' tokens · '+esc(row.group)+vbar(row.estimated_usd,Math.max(...f.ledger.map(z=>z.estimated_usd)),row.group!=='Single')+'</p>').join('')+(finished?pdfButton('Technical.pdf','Read technical PDF'):'')+'</div>')+'</div>');
 }};
 /* ---------------- Bootstrap ---------------- */
 function setTheme(t){ S.theme = t; document.documentElement.dataset.theme = t; Store.save(); UI.chrome(); if(S.page === 'live') Live.update(); }

@@ -159,12 +159,87 @@ def pdf(r,kind,path):
             c.setFillColor(colors.HexColor(color))
             c.setFont(font,size)
             c.drawString(x,y-i*(size+4),line)
+    totals=r.get('totals')
+    def page(title):
+        box(0,0,720,540,'#F3F6FA')
+        txt(32,504,'RESEARCHCOUNCIL    /    '+kind.upper(),11,purple,True)
+        txt(32,461,title,23,navy,True)
+        txt(32,24,'Single agent in teal    /    Council in purple    /    '+r.get('judge_map','')+'    /    One run',10,slate)
+    def usage():
+        page('Investigation activity')
+        groups=list(r.get('usage',{}).items())
+        for j,(key,v) in enumerate(groups[:3]):
+            x=32+j*222
+            box(x,327,210,105,'#FFFFFF')
+            txt(x+12,405,key,13,TEAL if key=='Single' else purple,True)
+            txt(x+12,376,f"${v['usd']:.6f}",17,navy,True)
+            txt(x+12,345,f"{v['calls']} calls  /  {v['seconds']} s",12,slate)
+        txt(32,295,'LATEST EVENTS',11,slate,True)
+        for j,event in enumerate(r.get('events',[])[-8:]):
+            y=265-j*29
+            box(32,y,9,9,purple)
+            txt(55,y,event,11,navy,False,625)
+        c.showPage()
+    if kind=='Scientific' and totals:
+        page(d['title'])
+        txt(32,425,r['task'],13,slate,False,650,2)
+        for j,(name,v,col) in enumerate(zip(['Single agent','Council'],totals,[TEAL,purple])):
+            x=193+j*334
+            box(x-161,166,320,207,'#FFFFFF')
+            c.setLineWidth(12)
+            c.setStrokeColor(colors.HexColor('#E8ECF4'))
+            c.circle(x,285,65,stroke=1,fill=0)
+            c.setStrokeColor(colors.HexColor(col))
+            c.arc(x-65,220,x+65,350,90,-3.6*v)
+            c.setFillColor(colors.HexColor(col))
+            c.setFont(BOLD,26)
+            c.drawCentredString(x,282,f'{v:g}')
+            c.setFont(FONT,11)
+            c.drawCentredString(x,262,'out of 100')
+            c.setFont(BOLD,14)
+            c.drawCentredString(x,185,name)
+        for j,(name,val) in enumerate(d['facts'][:3]):
+            x=32+222*j
+            txt(x,133,name,11,slate,True,209)
+            txt(x,108,val,13,navy,True,199,3)
+        c.showPage()
+        page('Judge ratings out of five')
+        for j,(name,(a,b)) in enumerate(r.get('scores',{}).items()):
+            y=407-j*46
+            txt(32,y,name,13,navy,True,140)
+            txt(175,y,str(r.get('weights',{}).get(name,'-'))+'%',11,slate)
+            for offset,v,col in [(6,a,TEAL),(-8,b,purple)]:
+                box(240,y+offset,400,9,'#E1E6EF')
+                if v:box(240,y+offset,80*v,9,col)
+                txt(650,y+offset,v,10,col,True)
+        txt(32,48,'Only criteria rated for both answers contribute to the weighted scores.',11,slate)
+        c.showPage()
+        if r.get('contrasts'):
+            page('Which topics did each answer cover?')
+            txt(32,425,'Judge assessment',12,slate)
+            txt(380,425,'Single agent',12,TEAL,True)
+            txt(545,425,'Council',12,purple,True)
+            for i,row in enumerate(r['contrasts'][:12]):
+                y=396-i*30
+                txt(32,y,row['topic'],11,navy,False,320)
+                for j,key in enumerate(['General','Chair']):
+                    n=row[key]['depth']
+                    x=366+165*j
+                    box(x,y-6,150,23,{0:'#FCE0E6',1:'#FFF0CC',2:'#DAF1EC',3:'#BEE8DE'}.get(n,'#E1E6EF'))
+                    txt(x+12,y,{0:'Absent',1:'Mentioned',2:'Explained',3:'Detailed'}.get(n,'Unknown'),11,navy)
+            c.showPage()
+        usage()
+        if not r.get('contrasts'):
+            c.save()
+            return
+    if kind=='Technical' and r.get('usage'):
+        usage()
     if kind=='Scientific' and r.get('contrasts'):
-        pairs=sorted(r['contrasts'],key=priority)[:4]
+        pairs=sorted(r['contrasts'],key=priority)[:2]
         for page in range(0,len(pairs),2):
             box(0,0,720,540,'#F3F6FA')
             txt(32,504,'RESEARCHCOUNCIL    /    ANSWER COMPARISON',11,purple,True)
-            txt(590,504,f'{page//2+1} of {(len(pairs)+1)//2}',11,slate)
+            txt(590,504,'Excerpts',11,slate)
             txt(32,464,d['title'],23,navy,True)
             txt(32,437,'Single agent',13,TEAL,True)
             txt(251,437,'Council',13,purple,True)

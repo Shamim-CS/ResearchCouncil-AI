@@ -68,6 +68,6 @@ class ReportLimitTests(unittest.TestCase):
                 path=Path(tmp)/(kind+'.pdf')
                 reporting.pdf(r,kind,path)
                 with pymupdf.open(path) as doc:
-                    self.assertEqual(len(doc),2 if kind=='Scientific' else 1)
+                    self.assertEqual(len(doc),5 if kind=='Scientific' else 1)
                     for page in doc:
                         self.assertTrue(page.get_text().strip())

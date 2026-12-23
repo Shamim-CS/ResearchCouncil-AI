@@ -131,7 +131,7 @@ class Reports(unittest.TestCase):
             self.assertEqual(len(reporting.preview(files,'Executive')),1)
             for path in files[:3]:
                 with pymupdf.open(path) as doc:
-                    self.assertLessEqual(len(doc),2)
+                    self.assertLessEqual(len(doc),5 if 'Scientific' in str(path) else 2)
                     body=' '.join(p.get_text() for p in doc)
                     self.assertIn('RESEARCHCOUNCIL',body)
                     self.assertNotIn('dropout',body)
