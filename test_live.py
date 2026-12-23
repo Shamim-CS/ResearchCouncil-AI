@@ -35,9 +35,12 @@ class LiveTests(unittest.TestCase):
                             for k,v in packet['committee'].items()}
                     return Assessment(**r.model_dump(),**grades)
                 return r
-        for scope in ['Council only','Both systems','Off']:
-            r=list(investigate(text,[],path,'',[],'Compare Both','gemini-3.5-flash-lite',False,
-                               Client,depth='Deep',advanced=True,scope=scope))[-1]
+        for depth in ['Quick','Standard','Deep']:
+          for scope in ['Council only','Both systems','Off']:
+            r=list(investigate(text,[],path,'public',['arXiv'],'Compare Both','gemini-3.5-flash-lite',True,
+                               Client,depth=depth,advanced=True,scope=scope,fetch=lambda s,q: []))[-1]
+            self.assertLessEqual(r['calls'],r['limits']['calls'])
+            self.assertEqual(r['ledger'][-1]['role'],'Evaluator')
             self.assertEqual('CHECKS' in seen['General']['evidence'],scope=='Both systems')
             self.assertEqual('CHECKS' in seen['Chair']['evidence'],scope!='Off')
             self.assertEqual(r['scores']['Rigor'],[2,4])

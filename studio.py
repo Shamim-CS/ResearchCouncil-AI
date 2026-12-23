@@ -55,6 +55,11 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     if mode=='Single Agent': roles=[]
     if mode in ('Single Agent','Compare Both'): roles.append('General')
     if mode=='Tools only': roles=[]
+    reserve_judge = int(advanced and mode == 'Compare Both')
+    deferred = None
+    if len(roles) + reserve_judge > limits['calls']:
+        deferred = 'Challenge' if depth == 'Quick' else 'Novelty'
+        roles.remove(deferred)
     r=dict(routes=routes,roles=roles,mode=mode,model=model if roles else 'Tools only',proposal=text,
            reviews={},audit={},events=[],calls=0,tokens=0,papers=[],evidence={},usage={},active='',done=False)
     r.update(depth=depth,limits=limits,rates_per_million=rates,rounds=0,ledger=[],
@@ -115,6 +120,8 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         r['evidence']=context(ranking,pages,r['audit'],r['papers'],limits['papers'])
         if r['checks']: r['evidence']['CHECKS']=r['checks']
         yield event(f"Shared evidence • {len(r['evidence'])} entries • "+(q if providers else 'external search off'))
+    if reserve_judge:
+        yield event('One call reserved for the blind judge' + (f' • {deferred} omitted at {depth} depth' if deferred else ''))
     yield from lookup(query)
     if not r['papers']: yield event('No external records. Novelty remains unverified.')
     def run_group(group,label):
@@ -204,8 +211,8 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 yield event('Countersearch '+str(r['rounds'])+' • '+q)
                 yield from lookup(q)
                 # Reserve Chair and, in Compare Both, the independent baseline.
-                spare=limits['calls']-r['calls']-len(queue)-int('General' in roles)
-                if spare:
+                spare=limits['calls']-r['calls']-len(queue)-int('General' in roles)-reserve_judge
+                if spare > 0:
                     r['reviews']['First challenge' if r['rounds']==1 else 'Second challenge']=r['reviews'].pop('Challenge')
                     queue[:0]=(['Novelty'] if spare>=2 else [])+['Challenge']
                 else:
@@ -395,7 +402,7 @@ def build():
                 check=gr.Button('Test Gemini connection')
                 status=gr.Textbox(label='Connection result',interactive=False)
                 check.click(check_connection,model,status,api_name=False)
-            advanced=gr.Checkbox(label='Blind quality judge · one more Gemini call only if Compare Both has budget and a spare call. Quick has none. PDFs always use local processing.')
+            advanced=gr.Checkbox(label='Blind quality judge · one more Gemini call reserved in Compare Both, subject to the cost target. PDFs always use local processing.')
             consent=gr.Checkbox(label='I have permission to use these materials. Gemini reviews send text, excerpts, column names and aggregates to Google. Selected indexes receive search queries. Calls may incur fees.')
             with gr.Row():
                 start=gr.Button('Start investigation',variant='primary')

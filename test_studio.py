@@ -125,7 +125,7 @@ class Reports(unittest.TestCase):
         for depth,expected in [('Quick',4),('Standard',7)]:
             r=list(investigate('Evaluate novelty and dataset','',None,'',[],'Compare Both','gemini-3.5-flash-lite',False,Judge,depth=depth,advanced=True))[-1]
             self.assertEqual(r['calls'],expected)
-            self.assertEqual('Evaluator' in r['reviews'],depth=='Standard')
+            self.assertIn('Evaluator',r['reviews'])
             files=display(r)[-1]
             self.assertEqual(r['comparison']['markers']['Brier score'][1],'—')
             self.assertEqual(len(reporting.preview(files,'Executive')),1)

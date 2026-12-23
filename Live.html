@@ -1269,7 +1269,7 @@ const Workspace = {
     for(const k of ['inputPrice','outputPrice'])$('#'+k).oninput=e=>opts[k]=Number(e.target.value);
     $$('[data-prov]').forEach(b=>b.onclick=()=>{const p=b.dataset.prov;i.providers=i.providers.includes(p)?i.providers.filter(x=>x!==p):[...i.providers,p];this.adv();this.plan()});
     $('#aSearch').onclick = () => { i.agentSearch = !i.agentSearch; this.adv(); Store.save(); };
-    $('#aJudge').onclick = () => { i.judge = !i.judge; this.adv(); Store.save(); };
+    $('#aJudge').onclick = () => { i.judge = !i.judge; this.adv(); this.plan(); Store.save(); };
   },
   modes(){
     $('#wsModes').innerHTML = [['tools','Tools only','File checks and search without Gemini.','wrench'],['single','Single Agent','One agent investigates alone.','bot'],['multi','Multi-Agent','Up to six specialist roles.','users'],['compare','Compare Both','Independent answer and committee review.','columns']]
@@ -1281,12 +1281,18 @@ const Workspace = {
     const f = flags(), p = plan(f, S.mode), any = f.idea || f.doc || f.data;
     const names = {lit:'Literature',nov:'Novelty',meth:'Methodology',stat:'Statistics',adv:'Adversarial',meta:'Meta-Reviewer'};
     let roles=iRoles();
-    el.innerHTML='<div class="h3">Run plan</div><div class="chips">'+roles.map(k=>'<span>'+k+'</span>').join('')+'</div><p class="small muted">'+(S.mode==='compare'&&S.inputs.judge?'The eight-criterion judge needs a spare call. Choose Deep for a full comparison.':'Only the selected tools and compatible checks run.')+'</p>';
+    el.innerHTML='<div class="h3">Run plan</div><div class="chips">'+roles.map(k=>'<span>'+k+'</span>').join('')+'</div><p class="small muted">'+(S.mode==='compare'&&S.inputs.judge?'One call reserved for scoring, subject to the cost target. Deep includes the full panel.':'Only the selected tools and compatible checks run.')+'</p>';
     function iRoles(){
       if(S.mode==='tools')return ['Python tools only'];
       if(S.mode==='single')return ['Single agent'];
       const set=S.inputs.depth==='quick'?[f.data?'Statistics':'Literature',...(S.mode==='compare'?[]:['Methods'])]:[...(f.idea||f.doc||S.inputs.providers.length?['Literature','Novelty']:[]),'Methods',...(f.data?['Statistics']:[])];
-      return [...set,'Challenge','Chair',...(S.mode==='compare'?['Single agent']:[])];
+      const roles=[...set,'Challenge','Chair',...(S.mode==='compare'?['Single agent']:[])];
+      if(S.mode==='compare'&&S.inputs.judge){
+        if(S.inputs.depth==='quick')roles.splice(roles.indexOf('Challenge'),1);
+        if(S.inputs.depth==='standard'&&roles.length===7)roles.splice(roles.indexOf('Novelty'),1);
+        roles.push('Blind judge');
+      }
+      return roles;
     }
     const g = $('#wsGo'); if(g) g.disabled = !any;
   },
@@ -1867,7 +1873,7 @@ function vUsage(f){
 const Quality={index:0,style:0,render(){
  if(pending('quality'))return;
  const f=finished,rows=Object.entries(f.scores||{}),a=f.comparison,parts=f.contrasts||[],q=this.index;
- const scored=!!f.totals,missing='No paired scores. Enable the judge in Compare Both and allow a spare call. '+esc(f.events.filter(x=>x.includes('evaluation skipped')).join(' '));
+ const scored=!!f.totals,missing='No paired scores. Check the judge setting and cost target in Compare Both. '+esc(f.events.filter(x=>x.includes('evaluation skipped')).join(' '));
  const insight=[],pick=(heading,body,html)=>{const id=insight.push('<h3>'+esc(heading)+'</h3>'+body)-1;return '<button class="pick" data-ins="'+id+'">'+html+'</button>'};
  const note=(s)=>'<p class="small muted">'+esc(s)+'</p>';
  rows.forEach(([k,v])=>insight.push('<h3>'+esc(labels[k])+'</h3><p>'+esc(f.reasons[k]||'No explanation returned.')+'</p>'+pairbars(...v)+note('Weight '+f.weights[k]+'%')));
@@ -1919,6 +1925,12 @@ const Quality={index:0,style:0,render(){
  return '<button class="v7box" data-q="'+id+'">'+n+' ↗<strong>'+(z?'<span style="color:var(--single)">'+z[0]+'</span> / <span style="color:var(--multi)">'+z[1]+'</span>'+vbar(z[0],m,0)+vbar(z[1],m,1):'—')+'</strong></button>'}
  const ratings=rows.length?vgrid(vbox('Capability profile',radar(rows)),vbox('Ratings out of five',rows.map(([k,v],i)=>'<button class="pick" data-ins="'+i+'"><b>'+esc(labels[k]||k)+'</b> · '+v.join(' / ')+vbar(v[0],5,0)+vbar(v[1],5,1)+'</button>').join(''))):card(missing);
  if(q===0)h=vHero(f)+'<div class="v7stats">'+tile('Criteria won',scored?counts((k,j)=>rows.filter(([,v])=>v[j]>v[1-j]).length):null,1)+tile('Requirements explained',req.length?counts(k=>req.filter(r=>r[k].depth>=2).length):null,3)+tile('Unique findings',group.length?['Single only','Council only'].map(k=>group.filter(r=>partition(r)===k).length):null,4)+tile('Model calls',f.usage.Single&&f.usage.Council?[f.usage.Single.calls,f.usage.Council.calls]:null,9)+'</div>'+ratings;
+ if(!scored&&q===0){
+   const hasBoth=f.reviews.General&&f.reviews.Chair;
+   const findingCounts=fn=>hasBoth?['General','Chair'].map(k=>fn(f.reviews[k].findings)):null;
+   h=vHero(f)+note('Observed counts only. These cannot determine which answer is better.')+
+    '<div class="v7stats">'+tile('Findings',findingCounts(x=>x.length),8)+tile('Distinct sources cited',findingCounts(x=>new Set(x.flatMap(v=>v.sources)).size),5)+tile('Findings with citations',findingCounts(x=>x.filter(v=>v.sources.length).length),5)+'</div>'+vUsage(f);
+ }
  if(q===1)h=ratings;
  if(q===3)h=vbox('Requirement coverage',h)+'<details class="adv"><summary>Weaknesses</summary>'+table(parts.filter(r=>r.kind==='weakness'))+'</details>';
  if(q===4&&group.length){
