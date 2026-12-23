@@ -138,3 +138,22 @@ Use Read beside an uploaded paper or choose PDFs from any screen. Before sharing
 Quality verdict opens on Overview. Select a chart or one of eight tabs to inspect scores, coverage, discoveries, evidence, contributions, answer pairs and efficiency. Overall, criteria and capability profile display model ratings. Requirements, findings, coverage and weaknesses show the judge's annotations on a 0–3 depth scale. Quotes must match text in the corresponding answer. Topic matches are separate keyword signals. Contributions shows actual specialist output and shared citation IDs. These IDs cannot prove which specialist caused a final finding. Final assessment and cost views show the reviewer text and resource tradeoffs. Blind review randomizes audience labels separately from the judge and maps the vote back to the correct system.
 
 Weights are scientific correctness 20%, evidence grounding 15%, novelty analysis 15%, rigor 15%, critical thinking 10%, request fulfillment 10%, actionability 10% and clarity 5%. Both sides use only dimensions with valid ratings for both answers. The weighted mean is multiplied by 20. Missing judge results are never replaced by sample scores. An extra evaluation uses one Gemini request if capacity allows. Its longer response may cost more than the previous five-rating version. Viewer and export actions do not call Gemini.
+
+## V8 research outputs
+
+Run Studio.ipynb in a fresh runtime. In Compare Both, use Blind review first if you want to vote before seeing the author labels. Research outputs displays each final answer independently or aligns both by section. The same answers and selected chart values go to the evaluator. In single-system modes only the completed report appears. Tools only produces no model-authored answer.
+
+The General and Chair calls each produce a summary and eight structured sections. Local code builds the source register from their citations. Source IDs are checked for membership only. The linked records still need verification. Report and the PDF reader include Single Agent.pdf and Council.pdf when those answers exist. Each has at most five pages. The screen retains the full text if a long section is shortened for print.
+
+### How figures enter the answer
+
+With custom checks enabled, the eligible specialist sees a list of compatible local tools. It can request up to two in its normal response. The controller runs the selected Python functions, records the request and result in the event stream and passes the computed chart data to the Chair. The Chair chooses zero to two supported figures, associates each with a section and interprets the underlying values. The browser and PDF use those same numbers. An empty selection is valid. No arbitrary model code executes.
+
+Council only keeps these tools on the council side. Under Both systems the single agent stays within its one-generation budget. Python computes compatible aggregates independently and the agent chooses which to plot and interprets them in that response. Off disables research charts. Presentation charts in Quality verdict are independent. No extra model requests are added. Larger structured outputs and aggregates can increase token usage.
+
+- Binary tools require actual and optionally predicted with 0 and 1. The confusion matrix and recall use 1 as positive. With split, only test rows qualify. Without split, all rows qualify.
+- Group recall requires group and two to six groups with positives. Groups are numbered in first-positive order. Small samples need caution.
+- Timing uses hours_from_cutoff across all splits. Missingness counts all uploaded rows by column position.
+- The publication chart uses up to six recent distinct years from retained records at tool execution. It measures the search sample only.
+
+To test, load the built-in dataset, choose Compare Both and Deep, and ask to investigate missed positives, group recall and feature timing. Enable the judge for scored comparisons. Models can decline charts when inappropriate. The activity stream shows actual selections.

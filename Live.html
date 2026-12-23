@@ -590,6 +590,7 @@ body.present .nd .lb{font-size:14px}body.present .capt .ct{font-size:16px}body.p
           </aside>
         </div>
       </section>
+      <section class="page" id="pg-outputs"></section>
       <section class="page" id="pg-quality"></section>
       <section class="page" id="pg-blind"></section>
       <section class="page" id="pg-report"></section>
@@ -934,6 +935,7 @@ function loopStage(e){
   return 4;
 }
 function flowsOf(e){
+  if(!e.tool&&e.type.startsWith('tool_'))return [];
   const core = e.agent === 'single' ? 'core_s' : 'core';
   switch(e.type){
     case 'input': return [['in_idea','master','h'],['in_doc','master','h'],['in_data','master','h'],['in_idea','single','h'],['in_doc','single','h'],['in_data','single','h']];
@@ -1140,6 +1142,7 @@ const Particles = {
 const PAGES = [
   {id:'workspace',label:'Research workspace',short:'Workspace',icon:'compose',g:'Investigate'},
   {id:'live',label:'Live investigation',short:'Live investigation',icon:'live',g:'Investigate'},
+  {id:'outputs',label:'Research outputs',short:'Research outputs',icon:'report',g:'Evaluate'},
   {id:'quality',label:'Scientific quality comparison',short:'Quality verdict',icon:'award',g:'Evaluate'},
   {id:'blind',label:'Blind review',short:'Blind review',icon:'eye',g:'Evaluate'},
   {id:'report',label:'Visual report',short:'Report',icon:'report',g:'Share'},
@@ -1154,7 +1157,7 @@ const UI = {
     this.render(); this.chrome();
     if(p !== 'live'){ const el = $('#pg-' + p); if(el) el.scrollTop = 0; }
   },
-  render(){ ({workspace:() => Workspace.render(), live:() => Live.render(), quality:() => Quality.render(), blind:() => Blind.render(), report:() => Report.render(), logs:() => Logs.render()})[S.page](); },
+  render(){ ({workspace:() => Workspace.render(), live:() => Live.render(), outputs:() => Outputs.render(), quality:() => Quality.render(), blind:() => Blind.render(), report:() => Report.render(), logs:() => Logs.render()})[S.page](); },
   refresh(e){
     if(S.page === 'live'){ Live.update(e); }
     else if(S.page === 'logs') Logs.render();
@@ -1326,7 +1329,7 @@ function showStory(e){
  <div class="trace">${card(tone,'01   Active agent',a.name,c?.objective||a.role||e.concept)}
  ${card('report',tool?'02   Tool request':'02   Action',tool?.label||e.concept||'Review',c?.args?.values instanceof Array?tool.field+' — '+c.args.values.join(', '):c?.args?.query||c?.args||c?.why||e.title)}
  ${card('green',tool?'03   Tool response':'03   Context',tool?(c.status==='fail'?'Call failed':c.result?'Result received':c.stage>=4?'Waiting for result':'Preparing request'):recent?agentOf(recent.agent).name:'Starting point',tool?(c.result?.summary||c.result||'The response will appear here during playback.'):recent?.title||'The research question enters the workflow.')}</div>
- <div class="focusbox"><small>${esc(e.sys==='single'?'Single agent':e.sys==='judge'?'Independent judge':'Research committee')} &nbsp; / &nbsp; ${esc(e.concept)}</small><h2>${esc(e.title)}</h2><p>${esc(e.simple)}</p></div>
+ <div class="focusbox"><small>${esc(e.sys==='single'?'Single agent':e.sys==='judge'?'Independent judge':'Research committee')} &nbsp; / &nbsp; ${esc(e.concept)}</small><h2>${esc(e.title)}</h2><p>${esc(e.simple)}</p>${researchFigure(e.figure)}</div>
  ${S.view==='technical'?'<pre>'+esc(JSON.stringify(toBackend(e),null,2))+'</pre>':''}<footer>${Object.keys(S.calls).length} tool requests ${Object.values(S.calls).slice(-3).map(x=>'<span>'+esc(SIM.tools[x.tool]?.label||x.tool)+' · '+(x.status==='ok'?'Returned':x.status==='fail'?'Failed':'In progress')+'</span>').join('')}${r.i===r.events.length&&S.mode==='compare'?'<button class="btn pri" id="storyVote">Review answers blind →</button>':''}</footer></article>`;
  if($('#storyVote'))$('#storyVote').onclick=()=>UI.go('blind');
 }
@@ -1401,7 +1404,7 @@ const Live = {
     return list.map(x => { const open = S.ui.open.has(x.id);
       return `<div class="evi ${open ? 'open' : ''} ${e && x === e ? 'new' : ''}" data-ev="${x.id}" role="button" tabindex="0">${av(x.agent)}<div><div class="et">${esc(x.title)}</div>
         <div class="em"><span class="num">+${x.t.toFixed(2)} s</span><span class="evtype">${TYPE_TO_EVENT[x.type] || x.type}</span>${x.sys !== 'user' ? `<span class="tag ${x.sys === 'single' ? 's' : x.sys === 'judge' ? 'j' : 'm'}" style="height:18px">${x.sys === 'single' ? 'Single' : x.sys === 'judge' ? 'Judge' : 'Committee'}</span>` : ''}</div>
-        <div class="ed">${S.view === 'technical' ? `<pre class="code">${esc(JSON.stringify(toBackend(x), null, 2))}</pre>` : esc(x.simple)}<div class="row" style="margin-top:6px"><button class="btn sm" data-seek="${x.id}">Jump to this moment</button>${x.call ? `<button class="btn sm ghost" data-pin="${x.call}">Open tool call</button>` : ''}</div></div></div></div>`; }).join('');
+        <div class="ed">${S.view === 'technical' ? `<pre class="code">${esc(JSON.stringify(toBackend(x), null, 2))}</pre>` : esc(x.simple)}${researchFigure(x.figure)}<div class="row" style="margin-top:6px"><button class="btn sm" data-seek="${x.id}">Jump to this moment</button>${x.call ? `<button class="btn sm ghost" data-pin="${x.call}">Open tool call</button>` : ''}</div></div></div></div>`; }).join('');
   },
   memory(){
     const grp = (title, filt, color) => { const items = S.mem.filter(filt); return `<div class="k" style="margin:4px 0 8px;color:${color}">${title} · ${items.length}</div>${items.length ? items.map(m => { const x = SIM.memory[m]; return `<div class="mem"><div class="row" style="gap:8px;align-items:flex-start">${av(x.by, 22)}<div style="flex:1"><div style="font-weight:600;line-height:1.35">${esc(x.title)}</div><div class="tiny muted" style="margin-top:3px">Written by ${esc(agentOf(x.by).name)} · <span class="mono">${m}</span></div></div>${prov(x.prov)}</div></div>`; }).join('') : `<div class="small muted" style="margin-bottom:12px">Empty</div>`}`; };
@@ -1473,7 +1476,7 @@ const Inspector = {
     if(isCore){ const items = S.mem.filter(m => (id === 'core_s') === SIM.memory[m].by.startsWith('single')); body = `<p class="small muted" style="margin-bottom:10px">${esc(a.plain)}</p>${items.length ? items.map(m => `<div class="rec"><div class="rh"><b>${esc(SIM.memory[m].title)}</b>${prov(SIM.memory[m].prov)}</div><p>Written by ${esc(agentOf(SIM.memory[m].by).name)}</p></div>`).join('') : '<div class="small muted">Nothing stored yet.</div>'}`; }
     else if(isIn) body = `<p class="small muted">${esc(a.plain)}</p>${id === 'in_idea' && S.inputs.text ? `<blockquote style="margin-top:10px;font-family:var(--serif);font-size:14.5px;line-height:1.6;border-left:3px solid var(--multi);padding-left:12px;color:var(--ink2)">${esc(S.inputs.text)}</blockquote>` : ''}`;
     else if(S.ui.dtab === 'actions') body = `<div class="dsec"><span class="k">Tool calls</span>${calls.length ? calls.map(c => `<button class="rec" style="width:100%;text-align:left" data-pin-open="${c.id}"><div class="rh"><b class="mono">${SIM.tools[c.tool].fn}</b><span class="tag ${c.status === 'fail' ? 'bad' : c.status === 'ok' ? 'ok' : ''}">${c.status === 'fail' ? 'Failed' : c.status === 'ok' ? 'OK' : 'Running'}</span></div><p>${esc(c.objective || '')}</p></button>`).join('') : '<div class="small muted">No tool calls yet.</div>'}</div>
-      <div class="dsec"><span class="k">Messages, challenges and memory</span>${mine.filter(e => !e.call || e.decision).length ? mine.filter(e => !['tool_selected','tool_called','tool_result','tool_failed'].includes(e.type)).map(e => `<div class="rec"><div class="rh"><b>${esc(e.title)}</b><span class="evtype">${TYPE_TO_EVENT[e.type] || e.type}</span></div><p>${esc(e.simple)}</p></div>`).join('') : '<div class="small muted">Nothing yet.</div>'}</div>`;
+      <div class="dsec"><span class="k">Messages, challenges and memory</span>${mine.filter(e => !e.call || e.decision).length ? mine.filter(e => !['tool_selected','tool_called','tool_result','tool_failed'].includes(e.type)).map(e => `<div class="rec"><div class="rh"><b>${esc(e.title)}</b><span class="evtype">${TYPE_TO_EVENT[e.type] || e.type}</span></div><p>${esc(e.simple)}</p>${researchFigure(e.figure)}</div>`).join('') : '<div class="small muted">Nothing yet.</div>'}</div>`;
     else if(S.ui.dtab === 'code') body = `<p class="small muted" style="margin-bottom:8px">Reference implementation with the google-genai SDK. Gemini decides when to call the Python tool functions; the backend executes them and logs each call as an event.</p><pre class="code">${CodeView.hl(CodeView.agent(id))}</pre>`;
     else body = `<div class="dsec"><span class="k">In plain words</span><p style="font-size:14px;color:var(--ink2)">${esc(a.plain)}</p></div>
       ${a.resp ? `<div class="dsec"><span class="k">Responsibilities</span><ul class="ul">${a.resp.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
@@ -1628,7 +1631,10 @@ function ingest(d){
   }
   changed=true;
  }
- if(d.msg.startsWith('Completed •')&&prior.active){
+ if(d.msg.startsWith('Chart ')){
+   const kind=d.msg.startsWith('Chart request')?'tool_called':d.msg.startsWith('Chart result')?(d.figure?'tool_result':'tool_failed'):'analysis';
+   pushEvent(mapped||main,kind,d.msg,d.figure?.note||'Local visualization tool',{figure:d.figure});
+ }else if(d.msg.startsWith('Completed •')&&prior.active){
    const k=prior.active,a=agents[k],summary=d.reviews[k]||d.msg;
    const id='note'+counter;SIM.memory[id]={by:a,title:summary,prov:'measured'};
    const dest=a==='meta'?['final']:a==='single'?['final_s']:a==='judge'?[]:['core'];
@@ -1677,7 +1683,7 @@ async function startRun(){
       downloads=Object.entries(d.downloads).map(([name,v])=>({name,url:URL.createObjectURL(new Blob([Uint8Array.from(atob(v),c=>c.charCodeAt(0))],{type:name.endsWith('.pdf')?'application/pdf':'application/octet-stream'}))}));
       for(const d of downloads)if(d.name.endsWith('.pdf'))addPDF(d.name,d.name,await (await fetch(d.url)).blob(),d.url);
       syncPDF();
-      pushEvent(S.mode==='single'?'single':'master','run_complete',finished.partial?'Partial report available':'Report ready','Open Report for the final answers, sources and PDF downloads.');
+      pushEvent(S.mode==='single'?'single':'master','run_complete',finished.partial?'Partial report available':'Report ready','Open Research outputs for final answers or Report for PDF downloads.');
     }
    }
    if(!finished)throw Error('Stream ended early. Check the runtime.');
@@ -1803,7 +1809,7 @@ function sourceLink(k){
 }
 function answer(k,label){
  const a=finished?.reviews[k];if(!a)return '';
- return card('<h2 class="h2">'+esc(label)+'</h2><p>'+esc(a.summary)+'</p>'+a.findings.map(f=>'<p><b>'+esc(f.observation)+'</b><br>'+esc(f.action)+'<br>'+f.sources.map(sourceLink).join(' ')+'</p>').join(''));
+ return card('<h2 class="h2">'+esc(label)+'</h2><p>'+esc(a.summary)+'</p>'+a.findings.map(f=>f.section?'<h3>'+esc(f.section)+'</h3>'+researchItem(f):'<p><b>'+esc(f.observation)+'</b><br>'+esc(f.action)+'<br>'+f.sources.map(sourceLink).join(' ')+'</p>').join(''));
 }
 function pairbars(x,y,max=5){
  return [x,y].map((v,j)=>'<div class="pair"><span>'+(j?'Council':'Single agent')+'</span><div><i style="width:'+100*v/max+'%;background:var(--'+(j?'multi':'single')+')"></i></div><b>'+Number(v.toFixed(4))+'</b></div>').join('')
@@ -1870,6 +1876,32 @@ function vUsage(f){
  }
  return vgrid(vbox('Quality and cost',s||'No paired judge score.'),vbox('Single agent / Council',['calls','tokens','seconds','usd'].filter(k=>a[k]!=null&&b[k]!=null).map(k=>'<b>'+(k==='usd'?'Estimated USD':k)+'</b>'+pairbars(a[k],b[k],Math.max(a[k],b[k],.000001))+(k==='usd'?'<small>$'+a.usd.toFixed(6)+' / $'+b.usd.toFixed(6)+'</small>':'')).join('')))
 }
+function researchFigure(g){
+ if(!g)return '';
+ if(g.name==='confusion')return '<figure style="margin:14px 0"><b>Confusion matrix</b><table style="width:100%;text-align:center;font-size:12px;border-spacing:5px"><thead><tr><th></th><th>Predicted 0</th><th>Predicted 1</th></tr></thead><tbody>'+[0,1].map(i=>'<tr><th>Actual '+i+'</th>'+[0,1].map(j=>'<td style="padding:10px 3px;border-radius:8px;color:#14243b;background:'+(i===j?'#ddf4ee':'#fde6dc')+'"><b style="font-size:20px">'+g.values[2*i+j]+'</b><br>'+esc(g.labels[2*i+j])+'</td>').join('')+'</tr>').join('')+'</tbody></table><figcaption class="small muted">'+esc(g.note)+'</figcaption></figure>';
+ const top=g.name==='recall'?100:Math.max(1,...g.values);
+ return '<figure style="margin:14px 0;padding:16px;border-radius:14px;background:var(--surface2);border:1px solid var(--line)"><b>'+esc(g.title)+'</b>'+g.labels.map((n,i)=>'<div style="display:grid;grid-template-columns:minmax(85px,34%) 1fr auto;align-items:center;gap:9px;margin:10px 0;font-size:13px"><span>'+esc(n)+'</span><span style="background:var(--line2);border-radius:6px"><span style="display:block;height:11px;border-radius:6px;background:var(--multi);width:'+100*g.values[i]/top+'%"></span></span><b>'+esc(g.values[i])+'</b></div>').join('')+'<figcaption class="small muted">'+esc(g.note)+'</figcaption></figure>'
+}
+function researchItem(x){
+ return '<p style="line-height:1.65">'+esc(x.observation)+'</p>'+researchFigure(x.figure)+'<p style="margin:10px 0"><b>Next step</b>　'+esc(x.action)+'</p>'+x.sources.map(sourceLink).join(' ')
+}
+const Outputs={tab:'Both',render(){
+ if(pending('outputs'))return;
+ const el=$('#pg-outputs'),f=finished,keys=['General','Chair'].filter(k=>f.reviews[k]);
+ if(!keys.length){el.innerHTML=wrap('Research outputs',card('No final review was generated. Choose a model review or inspect the investigation log.'));return}
+ const names={General:'Single Agent',Chair:'Council',Both:'Side by side'};
+ const visible=keys.includes(this.tab)?[this.tab]:keys;
+ const tabs=keys.length===2?[...keys,'Both']:keys;
+ const grid=fn=>'<div class="'+(visible.length===2?'v7grid':'')+'">'+visible.map((k,i)=>'<div class="v7box" style="border-top:3px solid var(--'+(k==='Chair'?'multi':'single')+')"><div class="k" style="margin-bottom:9px">'+names[k]+'</div>'+fn(f.reviews[k],k,i)+'</div>').join('')+'</div>';
+ let h=resultCSS+'<div class="v7tabs">'+tabs.map(k=>'<button class="btn '+(this.tab===k||tabs.length===1?'sel':'')+'" data-output="'+k+'">'+names[k]+'</button>').join('')+'</div>';
+ h+='<details class="adv"><summary>Research question</summary>'+esc(f.task)+'</details><h2 class="h2">Executive summary</h2>'+grid((a,k)=>'<p style="line-height:1.65;margin-bottom:14px">'+esc(a.summary)+'</p>'+pdfButton(names[k]+'.pdf','Read PDF'));
+ const sections=[...new Set(visible.flatMap(k=>f.reviews[k].findings.map(x=>x.section)))];
+ for(const s of sections)h+='<h2 class="h2" style="margin:20px 0 10px">'+esc(s)+'</h2>'+grid(a=>a.findings.filter(x=>x.section===s).map(researchItem).join('')||'No finding supplied.');
+ h+='<h2 class="h2" style="margin:20px 0 10px">References</h2>'+grid(a=>[...new Set(a.findings.flatMap(x=>x.sources))].map(id=>'<p>'+sourceLink(id)+' '+esc(f.papers.find(p=>p.id===id)?.title||'')+'</p>').join('')||'No cited records.');
+ el.innerHTML=wrap('Research outputs',h);
+ $$('[data-output]',el).forEach(b=>b.onclick=()=>{this.tab=b.dataset.output;this.render()})
+}};
+
 const Quality={index:0,style:0,render(){
  if(pending('quality'))return;
  const f=finished,rows=Object.entries(f.scores||{}),a=f.comparison,parts=f.contrasts||[],q=this.index;
@@ -1961,7 +1993,7 @@ const Report={render(){
  if(pending('report'))return;
  const f=finished;
  $('#pg-report').innerHTML=wrap('Investigation report',resultCSS+vHero(f)+card('<h2 class="h2">'+esc(f.mode)+' · '+esc(f.depth)+'</h2><p>'+esc(f.task)+'</p>'+esc(f.access)+paperButtons())+
- '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({Executive:'One-page verdict',Scientific:'Visual comparison · up to five pages',Technical:'Run summary and activity · up to two pages'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
+ '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({'Single Agent':'Independent final analysis',Council:'Consolidated final analysis',Executive:'One-page verdict',Scientific:'Visual comparison · up to five pages',Technical:'Run summary and activity · up to two pages'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
  downloads.filter(d=>!d.name.endsWith('.pdf')).map(d=>'<a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">'+esc(d.name)+'</a>').join(' ')+
  Object.entries(f.checks).map(([k,v])=>card('<b>'+esc(k)+'</b> · '+esc(v))).join('') +'<details class="adv"><summary>Read the complete reviews</summary>'+Object.keys(f.reviews).map(k=>answer(k,k==='Evaluator'?k+' · '+f.judge_map:k)).join('')+'</details>'+
  card('<h2>Evidence register</h2>'+f.papers.map(p=>'<p>'+esc(p.id+' · '+p.source+' · '+p.title)+' '+(/^https?:\/\//i.test(p.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(p.url)+'">Open source ↗</a>':'')+'</p>').join('')+Object.entries(f.evidence).map(([key,value])=>'<details id="ref-'+esc(key)+'"><summary>'+esc(key)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(value,null,2))+'</pre></details>').join('')));

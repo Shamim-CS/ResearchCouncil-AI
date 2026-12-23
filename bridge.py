@@ -28,7 +28,7 @@ def stream(settings, pdfs, dataset, **deps):
              input_price=settings.get('inputPrice'),output_price=settings.get('outputPrice'),**deps)
         for r in runs:
             yield line(t=round(time.monotonic()-start,2),msg=r['events'][-1].split('  ',1)[-1],
-                       active=r['active'],tools=r['tools'],checks=r['checks'],roles=r['roles'],
+                       active=r['active'],figure=r.get('current_chart'),tools=r['tools'],checks=r['checks'],roles=r['roles'],
                        reviews={k:v['summary'] for k,v in r['reviews'].items()},calls=r['calls'],
                        tokens=r['tokens'],usd=r['estimated_usd'],rounds=r['rounds'],
                        records=[(v['id'],v['title']) for v in r['papers']])

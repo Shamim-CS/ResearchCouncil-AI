@@ -315,3 +315,82 @@ def preview(paths,kind):
             page.get_pixmap(matrix=pymupdf.Matrix(1.45,1.45)).save(str(out))
             images.append(str(out))
         return images
+
+
+def final_pdf(r,key,path):
+    """Two sections per portrait page, plus a linked source register."""
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.lib.utils import simpleSplit
+    c=Canvas(str(path),pagesize=(612,792))
+    title='Single Agent' if key=='General' else 'Council'
+    accent=TEAL if key=='General' else '#5346CA'
+    ink='#182740'
+    muted='#50627A'
+    a=r['reviews'][key]
+    c.setTitle('ResearchCouncil | '+title)
+    def text(x,y,val,size=11,col=ink,bold=False,width=518,limit=1):
+        font=BOLD if bold else FONT
+        lines=simpleSplit(' '.join(str(val).split()),font,size,width)
+        for j,line in enumerate(lines[:limit]):
+            suffix='...' if j==limit-1 and len(lines)>limit else ''
+            if pdfmetrics.stringWidth(line,font,size)>width:suffix='...'
+            while line and pdfmetrics.stringWidth(line+suffix,font,size)>width:line=line[:-1]
+            c.setFillColor(colors.HexColor(col))
+            c.setFont(font,size)
+            c.drawString(x,y-j*(size+4),line+suffix)
+    def page(label):
+        text(42,750,'RESEARCHCOUNCIL   /   '+title.upper(),11,accent,True)
+        text(42,712,label,21,ink,True)
+        text(42,25,'AI review  /  Verify claims against originals. Full text in Research Outputs.',9,muted)
+        text(545,25,c.getPageNumber(),10,accent,True)
+    def chart(fig,y):
+        text(44,y,fig['title'],11,accent,True)
+        values=fig['values']
+        if fig['name']=='confusion':
+            for j in range(2):
+                text(224+j*174,y-17,'Predicted '+str(j),9,muted,True)
+                text(54,y-45-j*35,'Actual '+str(j),10,ink,True)
+                for i in range(2):
+                    x=161+174*i
+                    yy=y-55-j*35
+                    c.setFillColor(colors.HexColor('#DDF4EE' if i==j else '#FDE6DC'))
+                    c.roundRect(x,yy,169,31,4,fill=1,stroke=0)
+                    text(x+7,yy+11,fig['labels'][2*j+i],9,ink)
+                    text(x+121,yy+10,values[2*j+i],11,ink,True,45)
+            text(44,y-106,fig['note'],9,muted,False,510,2)
+            return
+        m=100 if fig['name']=='recall' else max(1,max(values))
+        for i,(name,v) in enumerate(zip(fig['labels'],values)):
+            yy=y-18-15*i
+            text(44,yy,name,9,muted,False,132)
+            for width,color in [(325,'#E7EBF5'),(325*v/m,accent)]:
+                c.setFillColor(colors.HexColor(color))
+                c.rect(180,yy,width,8,stroke=0,fill=1)
+            text(515,yy,v,9,ink,True,53)
+        text(44,y-117,fig['note'],9,muted,False,510,2)
+    items=a['findings']
+    for start in range(0,max(1,len(items[:8])),2):
+        page('Executive summary' if not start else ['','Study design','Results and risks','Research direction'][start//2])
+        text(42,683,a['summary'] if not start else r['task'],11,muted,False,520,5)
+        for j,item in enumerate(items[start:start+2]):
+            y=590-273*j
+            text(42,y,item.get('section','Finding'),15,accent,True)
+            text(42,y-23,item['observation']+' '+item['action'],10,ink,False,520,6)
+            text(42,y-111,'Sources  /  '+(', '.join(item['sources']) or 'No linked source'),9,muted)
+            if item.get('figure'):chart(item['figure'],y-133)
+        c.showPage()
+    refs=list(dict.fromkeys(k for x in items for k in x['sources']))
+    if refs:
+        page('References')
+        papers={p['id']:p for p in r['papers']}
+        step=min(50,624/len(refs))
+        for i,k in enumerate(refs):
+            yy=673-step*i
+            src=papers.get(k,{})
+            label=src.get('title') or {'CHECKS':'Local audit checks','DATA':'Submitted dataset'}.get(k,'Uploaded PDF excerpt')
+            text(42,yy,k,9,accent,True,70)
+            text(116,yy,label,9,ink,False,450,2 if step>=30 else 1)
+            url=src.get('url','')
+            if re.match('^https?://',url or '',re.I):c.linkURL(url,(115,yy-step+11,567,yy+10),relative=0)
+        c.showPage()
+    c.save()

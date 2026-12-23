@@ -33,7 +33,7 @@ class StudioTests(unittest.TestCase):
                     self.assertEqual('General' in r['reviews'],mode in ('Compare Both','Single Agent'))
                     self.assertNotIn('FAKE',str(r))
                     self.assertTrue(r['done'])
-                    self.assertEqual(len(display(r)[-1]),5)
+                    self.assertEqual(len(display(r)[-1]),5+sum(k in r['reviews'] for k in ('General','Chair')))
     def test_follow(self):
         def fetch(src,q):return [('Test',[entry(q,2025,'','evidence','')],None)]
         r=list(investigate('abc',[],None,'query',['PubMed'],'Compare Both','gemini-3.5-flash-lite',True,Mock,fetch,depth='Deep'))[-1]

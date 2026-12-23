@@ -2,7 +2,7 @@
 import json, os, tempfile, time
 from pathlib import Path
 from html import escape
-import reporting, secrets, live
+import reporting, secrets, live, figures
 from evidence import PROVIDERS, Library, collect, extract, audit
 from council import RUBRIC, Gemini, context, report, ROLES
 
@@ -67,6 +67,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     r.update(tools={},judge_requested=advanced and mode=='Compare Both',checks={},access='No custom checks applied')
     def event(msg,active=''):
         r['active']=active
+        if not msg.startswith(('Chart result','Chart selected')): r.pop('current_chart',None)
         r['events'].append(f'{time.monotonic()-start:.1f}s  '+msg)
         return json.loads(json.dumps(r,default=str))
     yield event('Controller → '+' + '.join(routes))
@@ -78,6 +79,8 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         if not any(t for _,t in pages): raise ValueError('No PDF text. Use a searchable PDF.')
         r['tools']['PDF reader']=str(len(pages))+' pages'
         yield event(f'Documents • {len(pages)} pages indexed')
+    frame=None
+    r["figures"]={}
     if dataset:
         r['tools']['Dataset profiler']='Running'
         yield event('Data orchestrator → inspect uploaded table')
@@ -91,7 +94,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 r['checks'][tool]=detail
                 yield event(tool+' → '+detail)
             if not r['checks']: yield event('No compatible custom checks. See the required column names.')
-        del frame
+
         yield event(f"Data • {r['audit']['rows']} rows checked")
     topic=text or ('Review the supplied papers and identify testable extensions.' if pdfs else
                    'Audit dataset suitability and suggest research questions. Do not assume a target.')
@@ -124,6 +127,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         yield event('One call reserved for the blind judge' + (f' • {deferred} omitted at {depth} depth' if deferred else ''))
     yield from lookup(query)
     if not r['papers']: yield event('No external records. Novelty remains unverified.')
+    chart_results={}
     def run_group(group,label):
         client=factory(model)
         started=time.monotonic()
@@ -135,6 +139,18 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             evidence=r['evidence'].copy()
             if role=='General' and scope=='Council only': evidence.pop('CHECKS',None)
             packet=dict(proposal=topic,evidence=evidence,committee=prior)
+            eligible=scope!='Off' and (role!='General' or scope=='Both systems')
+            options=figures.available(frame,r['papers']) if eligible else []
+            if role in ('Literature','Statistics','Methods','Challenge') and options:
+                packet['chart_tools']=[k for k in options if k not in chart_results]
+            if role in ('Chair','General'):
+                packet['final_report']=True
+                if role=='General':
+                    # A single generation sees independent, locally computed aggregates.
+                    available={k:v for k in options if (v:=figures.draw(k,frame,r['papers']))}
+                else:
+                    available=chart_results
+                packet['chart_results']=available
             if role=='Evaluator':
                 pair=['General','Chair']
                 secrets.SystemRandom().shuffle(pair)
@@ -191,10 +207,33 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                                     total=total or None,estimated_usd=cost,approximate_tokens=prompt is None or not total))
             r['estimated_usd']=round(r['estimated_usd']+cost,9)
             r['remaining_usd']=max(0,round(limits['budget']-r['estimated_usd'],9))
+            for name in dict.fromkeys(getattr(result,'charts',[])[:2]):
+                if name not in packet.get('chart_tools',[]):continue
+                yield event('Chart request • '+NAMES[role]+' → '+name,role)
+                fig=figures.draw(name,frame,r['papers'])
+                if fig:
+                    chart_results[name]=fig
+                    r['figures'][name]=dict(fig,requested_by=role)
+                    r['current_chart']=fig
+                yield event('Chart result • '+(fig['title']+' • '+fig['note'] if fig else name+' unavailable for these values'),role)
             checked=[]
-            for item in result.findings:
-                if set(item.sources)<=set(evidence): checked.append(item.model_dump())
-                else: yield event(role+' • omitted finding with invalid source ID')
+            selected=[]
+            for index,item in enumerate(result.findings):
+                if not set(item.sources)<=set(evidence):
+                    if packet.get('final_report') and hasattr(item,'chart'):
+                        checked.append(dict(section=figures.SECTIONS[index],observation='Source check failed. This finding was withheld.',action='Review the original evidence.',sources=[]))
+                    yield event(role+' • omitted finding with invalid source ID',role)
+                    continue
+                finding=item.model_dump()
+                name=finding.pop('chart','')
+                if packet.get('final_report'):
+                    finding['section']=figures.SECTIONS[index] if index<len(figures.SECTIONS) else 'Additional finding'
+                    if name in available and name not in selected and len(selected)<2:
+                        finding['figure']=available[name]
+                        selected.append(name)
+                        r['current_chart']=available[name]
+                        yield event('Chart selected • '+NAMES[role]+' → '+available[name]['title'],role)
+                checked.append(finding)
             r['reviews'][role]=dict(summary=result.summary,findings=checked)
             r['usage'][label]=dict(seconds=round(time.monotonic()-started,2),calls=client.calls,tokens=client.tokens or None,
                                    usd=sum(x['estimated_usd'] for x in r['ledger'] if x['group']==label))
@@ -274,6 +313,11 @@ def display(r):
                 files.append(str(path))
             except Exception as exc:
                 r['events'].append(kind+' PDF unavailable • '+type(exc).__name__)
+        for key,filename in [('General','Single Agent.pdf'),('Chair','Council.pdf')]:
+            if key in r['reviews']:
+                path=folder/filename
+                reporting.final_pdf(r,key,path)
+                files.append(str(path))
         for filename,body in [('Review.txt',r['depth']+' | Estimated USD '+str(r['estimated_usd'])+' | '+r['events'][-1]+'\n'+r['task']+'\n'+r.get('judge_map','')+'\n'+report(r)+'\n'+json.dumps(r['usage'])),('Evidence.json',json.dumps(r,indent=2,ensure_ascii=False))]:
             path=folder/filename
             path.write_text(body,encoding='utf8')

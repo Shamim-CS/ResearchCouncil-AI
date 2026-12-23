@@ -74,3 +74,46 @@ class ReportLimitTests(unittest.TestCase):
                     self.assertEqual(len(doc),5 if kind=='Scientific' else 1)
                     for page in doc:
                         self.assertTrue(page.get_text().strip())
+
+class OutputTests(unittest.TestCase):
+    def test_tools(self):
+        import figures
+        _,path=example()
+        df=pd.read_csv(path)
+        self.assertEqual(figures.draw('confusion',df,[])['values'],[0,0,1,3])
+        self.assertEqual(figures.draw('recall',df,[])['values'],[100,50])
+        self.assertEqual(figures.draw('timing',df,[])['values'],[5,1])
+        self.assertIsNone(figures.draw('unknown',df,[]))
+        self.assertIsNone(figures.draw('years',None,[]))
+        self.assertEqual(figures.draw('years',None,[{'year':2021},{'year':2022}])['values'],[1,1])
+
+    def test_report_loop(self):
+        from council import ToolReview, ReportSection, Review
+        from pathlib import Path
+        class Agent(Mock):
+            def __call__(self,role,data):
+                result=super().__call__(role,data)
+                if role=='Statistics' and data.get('chart_tools'):
+                    return ToolReview(**result.model_dump(),charts=['confusion','recall'])
+                if role in ('General','Chair'):
+                    observations[role]=data['chart_results']
+                    parts=[ReportSection(observation='Observation '+str(i),action='Test on another site.',
+                        sources=['DATA'],chart='confusion' if i==4 else 'recall' if i==5 else '') for i in range(8)]
+                    return Review(summary=role,query='',findings=parts)
+                return result
+        text,path=example()
+        for scope in ('Council only','Both systems','Off'):
+            observations={}
+            r=list(investigate(text,[],path,'',[],'Compare Both','gemini-3.5-flash-lite',
+                    False,Agent,depth='Deep',scope=scope))[-1]
+            self.assertEqual(bool(observations['General']),scope=='Both systems')
+            self.assertEqual(bool(observations['Chair']),scope!='Off')
+            if scope!='Off':self.assertEqual(observations['Chair']['confusion']['values'],[0,0,1,3])
+            files=display(r)[-1]
+            self.assertEqual(len(files),7)
+            for file in files[3:5]:
+                with pymupdf.open(file) as doc:
+                    self.assertLessEqual(len(doc),5)
+                    body=' '.join(p.get_text() for p in doc)
+                    self.assertIn('Observation 7',body)
+                    self.assertEqual('Confusion matrix' in body,bool(observations['Chair' if Path(file).stem=='Council' else 'General']))

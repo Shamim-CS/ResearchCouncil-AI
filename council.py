@@ -26,6 +26,23 @@ class Review(BaseModel):
     query:str
 
 
+class ToolReview(Review):
+    charts:list[str]
+
+class ReportSection(Finding):
+    chart:str
+
+class FinalReview(BaseModel):
+    summary:str
+    literature:ReportSection
+    novelty:ReportSection
+    dataset:ReportSection
+    methodology:ReportSection
+    statistics:ReportSection
+    weaknesses:ReportSection
+    contributions:ReportSection
+    proposal:ReportSection
+
 RUBRIC = {'Correctness':20,'Grounding':15,'Novelty':15,'Rigor':15,
           'Critical':10,'Coverage':10,'Practicality':10,'Clarity':5}
 
@@ -82,6 +99,14 @@ Mark all proposed extensions as hypotheses. No acceptance probabilities.
 Only Challenge may return a query, a short generic public academic search phrase
 without personal details or unpublished titles, or empty if unnecessary. Otherwise query is empty."""
         schema=DetailedAssessment if role=='Evaluator' else Review
+        if data.get('chart_tools'):
+            schema=ToolReview
+            instructions+=" Choose zero or up to two useful chart_tools keys in charts. For binary prediction audits consider confusion for classification errors and recall for group differences. For availability checks consider timing. For literature coverage consider years. Never guess their results. Use [] if unnecessary."
+        if data.get('final_report'):
+            schema=FinalReview
+            instructions=instructions.replace('2-4 specific findings with actions','all eight report sections with actions')
+            instructions+="""
+Write a readable standalone final report without mentioning your role, reviewers or system identity. Summary under 55 words. Each section needs a specific observation and action, at most 55 words combined. Label missing evidence explicitly. Give three measurable contributions unless the user specifies otherwise. State a revised question and pilot in proposal. For each section set chart to an exact key in chart_results only when the chart clarifies that section. Otherwise use the empty string. Use at most two charts overall, never repeat one. Explain observed numbers and limitations in the associated observation. No chart based on imagined data. Cite only evidence keys in sources."""
         if role=='Evaluator':
             instructions+="""
 Score answers A and B independently on the following dimensions in order:
@@ -113,7 +138,10 @@ Keep the full response under 2400 tokens. Put numerical ratings only in structur
             raise ValueError('Gemini reached its output limit. Try Quick or shorten the proposal.')
         if not candidates or not r.text:
             raise ValueError('Gemini returned no usable text. Check the prompt and model settings.')
-        return schema.model_validate_json(r.text)
+        parsed=schema.model_validate_json(r.text)
+        if schema is FinalReview:
+            return Review(summary=parsed.summary,findings=[getattr(parsed,k) for k in FinalReview.model_fields if k!='summary'],query='')
+        return parsed
 
 
 def context(topic,pages,stats,papers,limit=10):
