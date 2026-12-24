@@ -1,10 +1,20 @@
 # ResearchCouncil AI · Studio
-[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-live-v4/Studio.ipynb) · [Notebook source](Studio.ipynb) · [Original pilot](ResearchCouncil_AI.ipynb)
+[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-research-v9/Studio.ipynb) · [Notebook source](Studio.ipynb) · [Original pilot](ResearchCouncil_AI.ipynb)
+## V9 verification guide
+
+1. Use **Compare Both**, Standard, **Both systems** and the blind judge for a comparison with equal access to dataset tools. Keep all indexes off for the first test.
+2. Paste “In a macro F1 pilot, this raised recent Logical Impact from 0.48 to 0.90 and recent Mitigation from 0.53 to 0.85. On older Logical Impact CVEs, the baseline is ahead (0.87 vs 0.79).” Open Research outputs, then Statistical analysis. Check +0.42, +0.32 and −0.08 in both reports. Open PILOT for source passages. These are reported values. No underlying predictions were verified.
+3. Check Contributions for the number of findings per role and select a role for possible section matches. Matches use shared words and can miss paraphrases. Evidence.json includes the original findings, revision history and remaining flags. Logs distinguish unavailable tools, missing inputs, local checks and model calls.
+4. Repeat with public search terms and a selected provider. If you allow generated queries, Gemini can generate the first phrase when terms are empty, plus up to one Standard or two Deep follow-ups. A lexical filter removes some unrelated records. Review the cited excerpts manually. Inputs go to Gemini even with indexes disabled in model modes.
+5. Inspect audit status separately from the judge score. Incomplete indicates missing sections or interrupted work. Provisional indicates unresolved checks, missing literature or missing independent clearance, including Quick runs. Checks passed means the configured checks found no outstanding issue. It does not certify scientific validity. The judge can still give low ratings. No points are added for agent count.
+
+The local extractor accepts selected English F1 constructions with explicit decimal pairs and an F1 marker on the same page or in the proposal. Ambiguous ranges, tables, other metrics and unusual language may be missed or misinterpreted. Check the source passage and direction. The reported chart is a logged fallback when the statistical section has space and no agent-selected figure. The PDF provides a numerical table even with charts off. Quick author PDFs use up to three pages, Standard and Deep up to five. Long prose and references may be condensed. Use the on-screen report for complete wording.
+
 ## Live V3.3 interface · walkthrough
 
 Run Studio.ipynb in a fresh Colab session. For a free functional check, select Tools only, leave indexes empty and press **Try a dataset · no key**. Review the consent text and start. Expect 1 late row out of 6, 1 shared subject and a 50 percentage point recall gap. No Gemini key is needed for this check.
 
-For literature, select arXiv and enter a public keyword query. The Python search controller sends the query, parses Atom, ranks and deduplicates records. The activity view reports each provider as it returns. A failed search does not establish an absence of research. Only the adversarial review can initiate an optional follow-up query. No simulation records are used as fallback.
+For literature, select arXiv and enter a public keyword query. The Python search controller sends the query, parses Atom, ranks and deduplicates records. The activity view reports each provider as it returns. A failed search does not establish an absence of research. The adversarial reviewer can request a follow-up. A single-agent run can retry when no study excerpt was returned. No simulation records are used as fallback.
 
 For a scored review select Compare Both, Deep, enable the blind judge under Advanced settings and disable follow-up searches. Deep leaves more call capacity for evaluation, particularly with datasets. After completion, open Blind review and vote before inspecting named reviews. Quality verdict shows eight AI ratings, each from 0 to 5. The judge sees randomly ordered answers, proposal and evidence in a separate call to the same model. Its judgment can be biased. A missing or invalid rubric produces no score graph. The audience ballot is local to the session. Open Capabilities to inspect the complete rubric.
 
@@ -42,11 +52,11 @@ Supply GEMINI_API_KEY through your local environment. Keep it out of source file
 
 | Preset | External papers retained | Gemini calls | Feedback rounds | USD target |
 |---|---:|---:|---:|---:|
-| Quick | 5 | 4 | 0 | $0.03 |
-| Standard (default) | 10 | 12 | 1 | $0.08 |
-| Deep | 25 | 13 | 2 | $0.20 |
+| Quick | 5 | 5 | 0 | $0.03 |
+| Standard (default) | 15 | 15 | 1 | $0.12 |
+| Deep | 30 | 25 | 2 | $0.30 |
 
-Limits apply per submission across both sides of Compare Both. Single Agent uses one generation. Tools only uses none. Search requests are separate from Gemini calls. Indexes can return more candidates than the retention limit. Uploaded PDFs have separate limits. Feedback needs selected indexes, explicit opt-in and a new query. Slots for counterevidence are reserved when enabled, so a run may use fewer papers. Previously admitted papers stay in the packet.
+Limits apply per submission across both sides of Compare Both. Single Agent uses one initial author call plus any authorized planning and quality checks. Tools only uses none. Search requests are separate from Gemini calls. Indexes can return more candidates than the retention limit. Uploaded PDFs have separate limits. Feedback needs selected indexes, explicit opt-in and a new query. Slots for counterevidence are reserved when enabled, so a run may use fewer papers. Previously admitted papers stay in the packet.
 
 Quick uses Statistics for datasets or Literature otherwise, plus Methods, Challenge and Chair. Compare Both substitutes the independent reviewer for Methods in Quick. Standard reserves calls for Chair and the independent baseline. Chair examines additional search results directly when review capacity is limited. With spare capacity, Challenge or both Novelty and Challenge run again. Deep permits up to two such rounds. Limits are ceilings, not quotas.
 
@@ -85,7 +95,7 @@ The three routes are deterministic Python functions and branches. They share one
 | Papers and data | Could we evaluate this published method? | Compare documented needs with available columns |
 | All three | Is our design distinct and feasible? | Integrate claims, excerpts and data audit |
 
-A public query is separate from the proposal to prevent automatic publication of proposal text. Selecting an index requires a public query. Tools only requires a file or public search. No file is necessary for text-only Gemini review. Without search, novelty is uncertain.
+A public query is separate from the proposal to prevent automatic publication of proposal text. Enter public terms or explicitly enable agent queries in Advanced settings for model runs. Generated searches may disclose details of the input. For sensitive work disable all indexes. Tools only always requires manual terms when using an index. Tools only requires a file or public search. No file is necessary for text-only Gemini review. Without search, novelty is uncertain.
 
 ## Agents and tool boundaries
 
@@ -99,7 +109,7 @@ A public query is separate from the proposal to prevent automatic publication of
 | Chair | Earlier reviews including any reassessment | Decision and pilot plan |
 | General | No committee answers | Independent single-prompt reference |
 
-In Standard and Deep, Literature and Novelty activate for text, PDFs or selected indexes. Statistics requires data. Challenge and Chair are scheduled in every council. Reassessment depends on available calls. Earlier reviews retain their original context. Check IDs against all retrieved records. No automated dataset discovery, model training or arbitrary code execution is included.
+In Standard and Deep, Literature and Novelty activate for text, PDFs or selected indexes. Statistics also reviews study design without a table. Challenge and Chair are scheduled in every council. Reassessment depends on available calls. Earlier reviews retain their original context. Check IDs against all retrieved records. No automated dataset discovery, model training or arbitrary code execution is included.
 
 ## Code guide and evidence
 
@@ -139,11 +149,11 @@ Quality verdict opens on Overview. Select a chart or one of eight tabs to inspec
 
 Weights are scientific correctness 20%, evidence grounding 15%, novelty analysis 15%, rigor 15%, critical thinking 10%, request fulfillment 10%, actionability 10% and clarity 5%. Both sides use only dimensions with valid ratings for both answers. The weighted mean is multiplied by 20. Missing judge results are never replaced by sample scores. An extra evaluation uses one Gemini request if capacity allows. Its longer response may cost more than the previous five-rating version. Viewer and export actions do not call Gemini.
 
-## V8.1 research outputs
+## V9 research outputs
 
 Run Studio.ipynb in a fresh runtime. In Compare Both, use Blind review first if you want to vote before seeing the author labels. Research outputs displays each final answer independently or aligns both by section. The same answers and selected chart values go to the evaluator. In single-system modes only the completed report appears. Tools only produces no model-authored answer.
 
-The General and Chair calls each produce a summary and eight structured sections. Local code builds the source register from their citations. Source IDs are checked for membership only. The linked records still need verification. Report and the PDF reader include Single Agent.pdf and Council.pdf when those answers exist. Each has at most five pages. The screen retains the full text if a long section is shortened for print.
+The General and Chair calls each produce a summary and eight structured sections. Local code builds the source register from their citations. The application checks evidence IDs, selected numeric claims, repeated observations and study excerpt availability. The linked records still need verification. Report and the PDF reader include Single Agent.pdf and Council.pdf when those answers exist. Each has at most five pages. The screen retains the full text if a long section is shortened for print.
 
 ### How figures enter the answer
 
@@ -158,12 +168,12 @@ Council only keeps these tools on the council side. Under Both systems the singl
 
 To test, load the built-in dataset, choose Compare Both and Deep, and ask to investigate missed positives, group recall and feature timing. Enable the judge for scored comparisons. Models can decline charts when inappropriate. The activity stream shows actual selections.
 
-### V8.1 audit and interpretation
+### V9 audit and interpretation
 
-Quick runs local checks. Standard and Deep request an isolated audit per completed draft when funds permit. A separate call of the configured model receives one anonymous draft and its authorized evidence. The author gets at most one targeted revision. The auditor never receives the other answer. The blind judge rates the resulting pair separately. These roles share a base model and can share biases. An audit cannot certify truth or novelty. Check remaining audit flags, particularly missing studies, inconsistent percentages and unsupported citations. The application checks IDs and withholds invalid references. It cannot establish semantic support automatically.
+Quick runs local checks. Standard and Deep request an isolated audit per completed draft when funds permit. A separate call of the configured model receives one anonymous draft and its authorized evidence. Standard allows one revision per author and Deep allows two, followed by fresh checks as capacity permits. The auditor never receives the other answer. The blind judge rates the resulting pair separately. These roles share a base model and can share biases. An audit cannot certify truth or novelty. Check remaining audit flags, particularly missing studies, inconsistent percentages and unsupported citations. The application checks IDs and withholds invalid references. It cannot establish semantic support automatically.
 
 When authorized, STAT1 computes binary metrics from actual and predicted, with class 1 positive. The majority baseline uses the observed class mix, and the Wilson recall interval assumes independent rows. Group names are masked. Numerical displays are descriptive, not proof of generalization. Literature comparisons require retrieved study excerpts. Use a public query with an index enabled for literature discovery. Metadata alone cannot establish a gap.
 
-Both author calls see compatible chart aggregates under Both systems. A selected chart is drawn locally. Seaborn handles matrices, Matplotlib renders printable plots, Plotly provides interactive bars from the authenticated Python runtime and Graphviz draws proposed workflows. Install the Graphviz dot executable if missing outside Colab. Graphs have data fallbacks. No extra visualization controls are required. Five-page exports condense long prose and references. Research outputs retains the full text.
+Both author calls see compatible chart aggregates under Both systems. A selected chart is drawn locally. Seaborn handles matrices, Matplotlib renders printable plots, Plotly provides interactive bars from the authenticated Python runtime and Graphviz draws proposed workflows. Install the Graphviz dot executable if missing outside Colab. Graphs have data fallbacks. No extra visualization controls are required. Adaptive exports condense long prose and references. Research outputs retains the full text.
 
 Standard and Deep cost more than V8 when the auditor or revisions run. The ledger itemizes audit and revision calls separately from the original generation. The judge has a reserved call when enabled. Budget forecasts can still stop generation. Single and council generation charts exclude separately itemized postprocessing. Never interpret a single comparison as proof of superiority.

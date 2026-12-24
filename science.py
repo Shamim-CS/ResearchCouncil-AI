@@ -99,7 +99,17 @@ def png(g):
     from matplotlib.figure import Figure
     figure=Figure(figsize=(7,2.8),layout='constrained')
     ax=figure.subplots()
-    if g['name'] in ('confusion','correlation'):
+    if g['name']=='reported':
+        vals=g['values']
+        bars=ax.barh(range(len(vals)),vals,color=['#08776A' if n>=0 else '#B74A34' for n in vals])
+        ax.set_yticks(range(len(vals)),g['labels'])
+        ax.invert_yaxis()
+        ax.axvline(0,color='#738296',lw=1)
+        ax.bar_label(bars,labels=[f'{v:+.4g}' for v in vals],padding=5)
+        span=max(.05,max(map(abs,vals)))
+        ax.set_xlim(min(0,min(vals))-.32*span,max(0,max(vals))+.32*span)
+        ax.set_xlabel('Change in reported F1')
+    elif g['name'] in ('confusion','correlation'):
         import seaborn as sns
         m=np.array(g['values'])
         if g['name']=='confusion':

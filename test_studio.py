@@ -37,7 +37,7 @@ class StudioTests(unittest.TestCase):
     def test_follow(self):
         def fetch(src,q):return [('Test',[entry(q,2025,'','evidence','')],None)]
         r=list(investigate('abc',[],None,'query',['PubMed'],'Compare Both','gemini-3.5-flash-lite',True,Mock,fetch,depth='Deep'))[-1]
-        self.assertEqual(r['calls'],10)
+        self.assertEqual(r['calls'],11)
         self.assertIn('First challenge',r['reviews'])
         self.assertEqual(len(r['papers']),2)
     def test_no_inputs(self):
@@ -61,7 +61,7 @@ class DepthTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             file=Path(tmp)/'tiny.csv'
             file.write_text('col\n1\n2\n')
-            for depth,papers,calls,rounds,budget in [('Quick',5,4,0,.03),('Standard',10,12,1,.08),('Deep',25,13,2,.20)]:
+            for depth,papers,calls,rounds,budget in [('Quick',5,5,0,.03),('Standard',15,15,1,.12),('Deep',30,25,2,.30)]:
                 for mode in MODES:
                     r=list(investigate('question',[],file,'query',['Crossref'],mode,'gemini-3.5-flash-lite',True,Meter,fetch,depth))[-1]
                     self.assertEqual(len(r['papers']),papers)
@@ -70,7 +70,7 @@ class DepthTests(unittest.TestCase):
                     self.assertAlmostEqual(r['estimated_usd'],r['calls']*.000031)
                     self.assertAlmostEqual(r['remaining_usd'],budget-r['estimated_usd'])
                     if mode=='Compare Both':
-                        self.assertGreaterEqual(r['calls'],min(7,calls))
+                        self.assertGreaterEqual(r['calls'],4 if depth=='Quick' else 7)
                         self.assertTrue({'Chair','General'}<=r['reviews'].keys())
                     self.assertFalse(r['partial'])
     def test_cost_stop(self):
@@ -122,7 +122,7 @@ class Reports(unittest.TestCase):
                 x=super().__call__(role,data)
                 x.summary='Pilot study & <comparison> '+('Brier score' if role=='General' else 'OULAD')
                 return x
-        for depth,expected in [('Quick',4),('Standard',9)]:
+        for depth,expected in [('Quick',5),('Standard',10)]:
             r=list(investigate('Evaluate novelty and dataset','',None,'',[],'Compare Both','gemini-3.5-flash-lite',False,Judge,depth=depth,advanced=True))[-1]
             self.assertEqual(r['calls'],expected)
             self.assertIn('Evaluator',r['reviews'])

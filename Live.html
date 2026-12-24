@@ -674,9 +674,9 @@ const SIM = {};
 SIM.problem = 'I propose developing an explainable machine learning framework for predicting unplanned hospital readmission within 30 days among patients with diabetes. The framework will integrate demographic information, laboratory results, medication history, previous hospital admissions and clinical characteristics. It will incorporate uncertainty estimation, subgroup fairness assessment and personalized explanations.';
 /* ---- depth presets (from the specification) ---- */
 SIM.depth = {
-  quick:{label:'Quick',papers:5,calls:4,rounds:0,budget:0.03},
-  standard:{label:'Standard',papers:10,calls:12,rounds:1,budget:0.08},
-  deep:{label:'Deep',papers:25,calls:13,rounds:2,budget:0.20}
+  quick:{label:'Quick',papers:5,calls:5,rounds:0,budget:0.03},
+  standard:{label:'Standard',papers:15,calls:15,rounds:1,budget:0.12},
+  deep:{label:'Deep',papers:30,calls:25,rounds:2,budget:0.30}
 };
 SIM.models = [['gemini-pro','Gemini Pro','Most capable reasoning'],['gemini-flash','Gemini Flash','Balanced speed and cost'],['gemini-flash-lite','Gemini Flash-Lite','Lowest cost']];
 SIM.providers = ['PubMed','Semantic Scholar','OpenAlex','Crossref','arXiv'];
@@ -1206,7 +1206,7 @@ const Workspace = {
   <div class="between wr"><b>Public literature search</b><button id="sample" class="btn sm">Try a dataset · no key</button></div>
   <input class="select" id="query" maxlength="180" style="width:100%;margin:10px 0" placeholder="Public search terms for selected indexes" value="${esc(opts.query)}">
   <div id="providers" class="togs"></div>
-  <p class="small muted">Choose one or more indexes to search. Leave all off for a private file-only check.</p>
+  <p class="small muted">Choose one or more indexes to search. With agent queries enabled, generated phrases based on your inputs go to selected indexes. Leave indexes off to disable public search.</p>
   <label>Custom dataset checks <select id="scope" class="select">${['Council only','Both systems','Off'].map(k=>`<option ${k===opts.scope?'selected':''}>${k}</option>`).join('')}</select></label>
   <details style="margin-top:10px"><summary>Required dataset columns</summary><p>Timing uses hours_from_cutoff. Split overlap uses subject_id and split (train/test). Recall uses group, split, actual and predicted (0/1). Only compatible checks run.</p></details></div>
         <div class="card" style="margin-top:14px"><div class="between"><div><div class="h3">Research depth</div><div class="small muted">Limits that keep runs predictable. Click a column to choose.</div></div><span class="tag m">${SIM.depth[i.depth].label}</span></div>
@@ -1222,7 +1222,7 @@ const Workspace = {
       </div></div></div>
       <input type="file" id="fPdf" accept=".pdf" multiple hidden><input type="file" id="fData" accept=".csv,.xlsx" hidden>`;
     const ta=$('#wsText');
-    $('#query').oninput=e=>opts.query=e.target.value;
+    $('#query').oninput=e=>{opts.query=e.target.value;this.plan()};
     $('#scope').onchange=e=>opts.scope=e.target.value;
     $('#consent').onchange=e=>opts.consent=e.target.checked;
     $('#sample').onclick=()=>{
@@ -1271,7 +1271,7 @@ const Workspace = {
     $('#aModel').oninput=e=>opts.model=e.target.value;
     for(const k of ['inputPrice','outputPrice'])$('#'+k).oninput=e=>opts[k]=Number(e.target.value);
     $$('[data-prov]').forEach(b=>b.onclick=()=>{const p=b.dataset.prov;i.providers=i.providers.includes(p)?i.providers.filter(x=>x!==p):[...i.providers,p];this.adv();this.plan()});
-    $('#aSearch').onclick = () => { i.agentSearch = !i.agentSearch; this.adv(); Store.save(); };
+    $('#aSearch').onclick = () => { i.agentSearch = !i.agentSearch; this.adv();this.plan(); Store.save(); };
     $('#aJudge').onclick = () => { i.judge = !i.judge; this.adv(); this.plan(); Store.save(); };
   },
   modes(){
@@ -1288,10 +1288,10 @@ const Workspace = {
     function iRoles(){
       if(S.mode==='tools')return ['Python tools only'];
       if(S.mode==='single')return ['Single agent'];
-      const set=S.inputs.depth==='quick'?[f.data?'Statistics':'Literature',...(S.mode==='compare'?[]:['Methods'])]:[...(f.idea||f.doc||S.inputs.providers.length?['Literature','Novelty']:[]),'Methods',...(f.data?['Statistics']:[])];
+      const set=S.inputs.depth==='quick'?[f.data?'Statistics':'Literature',...(S.mode==='compare'?[]:['Methods'])]:[...(f.idea||f.doc||S.inputs.providers.length?['Literature','Novelty']:[]),'Methods','Statistics'];
       const roles=[...set,'Challenge','Chair',...(S.mode==='compare'?['Single agent']:[])];
       if(S.mode==='compare'&&S.inputs.judge){
-        if(S.inputs.depth==='quick')roles.splice(roles.indexOf('Challenge'),1);
+        if(S.inputs.depth==='quick'&&S.inputs.providers.length&&S.inputs.agentSearch&&!opts.query.trim())roles.splice(roles.indexOf('Challenge'),1);
         roles.push('Blind judge');
       }
       return roles;
@@ -1606,7 +1606,7 @@ function ingest(d){
  }
  let mapped=d.active?agents[d.active]:null;
  const main=S.mode==='single'?'single':'master';
- if(d.msg.startsWith('Countersearch '))query=d.msg.split(' • ').slice(1).join(' • ');
+ if(d.msg.startsWith('Countersearch ')||d.msg.startsWith('Search controller →'))query=d.msg.split(' • ').slice(1).join(' • ');
  if(d.msg.startsWith('Controller')){
   const to=['o_idea','o_doc','o_data'].filter((_,n)=>Object.values(flags())[n]);
   pushEvent(main,'input',d.msg,'The controller routes the submitted inputs.');
@@ -1656,7 +1656,7 @@ async function startRun(){
  if(!Object.values(flags()).some(Boolean))return toast('Add a question, PDF or dataset first.');
  if(i.papers.length>4)return toast('Choose up to four PDF files.');
  if(!opts.consent)return toast('Review the sharing notice and check the consent box.');
- if(i.providers.length&&!opts.query.trim())return toast('Enter public search terms or deselect all indexes.');
+ if(i.providers.length&&!opts.query.trim()&&(!i.agentSearch||S.mode==='tools'))return toast('Enter public search terms, enable agent queries in Advanced settings for model reviews, or deselect all indexes.');
  if(S.mode==='tools'&&!i.providers.length&&!i.dataset&&!i.papers.length)return toast('Tools only needs files or a search.');
  const body=new FormData();
  body.append('settings',JSON.stringify({...opts,mode:S.mode,providers:i.providers,text:i.text,depth:i.depth,follow:i.agentSearch,judge:i.judge}));
@@ -1882,8 +1882,10 @@ function researchMeta(a){
  return '<h3>'+esc(m.title)+'</h3><div class="k">'+esc(m.recommendation)+'</div>'
 }
 function metricTable(a){
- if(!a.metrics)return '';
- return '<div class="v7box"><b>Computed performance</b> '+sourceLink('STAT1')+Object.entries(a.metrics).map(([name,v])=>'<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>'+esc(name)+'</span><b>'+(v==null?'Undefined':esc(v)+'%')+'</b></div>').join('')+'</div>';
+ const samples=finished?.evidence?.PILOT||[];
+ const pilot=samples.length?'<div class="v7box"><b>Reported F1 · unverified</b> '+sourceLink('PILOT')+samples.map(v=>'<p>'+esc(v.label)+' · '+esc(v.before)+' → '+esc(v.after)+' <b>'+(v.delta>0?'+':'')+esc(v.delta)+'</b></p>').join('')+'</div>':'';
+ if(!a.metrics)return pilot;
+ return pilot+'<div class="v7box"><b>Computed performance</b> '+sourceLink('STAT1')+Object.entries(a.metrics).map(([name,v])=>'<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>'+esc(name)+'</span><b>'+(v==null?'Undefined':esc(v)+'%')+'</b></div>').join('')+'</div>';
 }
 function studies(a){
  return (a.meta?.studies||[]).map(v=>{const p=finished.papers.find(x=>x.id===v.source);return '<div class="v7event">'+sourceLink(v.source)+' <b>'+esc(p?.year)+' '+esc(p?.title)+'</b><p>'+esc(v.comparison)+'</p></div>'}).join('')
@@ -1927,7 +1929,7 @@ const Outputs={tab:'Both',render(){
  const tabs=keys.length===2?[...keys,'Both']:keys;
  const grid=fn=>'<div class="'+(visible.length===2?'v7grid':'')+'">'+visible.map((k,i)=>'<div class="v7box" style="border-top:3px solid var(--'+(k==='Chair'?'multi':'single')+')"><div class="k" style="margin-bottom:9px">'+names[k]+'</div>'+fn(f.reviews[k],k,i)+'</div>').join('')+'</div>';
  let h=resultCSS+'<div class="v7tabs">'+tabs.map(k=>'<button class="btn '+(this.tab===k||tabs.length===1?'sel':'')+'" data-output="'+k+'">'+names[k]+'</button>').join('')+'</div>';
- h+='<details class="adv"><summary>Research question</summary>'+esc(f.task)+'</details><h2 class="h2">Executive summary</h2>'+grid((a,k)=>researchMeta(a)+'<p style="line-height:1.65;margin-bottom:14px">'+esc(a.summary)+'</p>'+pdfButton(names[k]+'.pdf','Read PDF')+'<details class="adv"><summary>Quality audit · '+esc(f.audits?.[k]?.status)+'</summary>'+[...(f.audits?.[k]?.corrections||[]),...(f.audits?.[k]?.remaining||[])].map(c=>'<p>'+esc(c)+'</p>').join('')+'</details>');
+ h+='<details class="adv"><summary>Research question</summary>'+esc(f.task)+'</details><h2 class="h2">Executive summary</h2>'+grid((a,k)=>researchMeta(a)+'<p class="small muted">'+esc(f.audits?.[k]?.status||"Unchecked")+'</p><p style="line-height:1.65;margin-bottom:14px">'+esc(a.summary)+'</p>'+pdfButton(names[k]+'.pdf','Read PDF')+'<details class="adv"><summary>Quality audit · '+esc(f.audits?.[k]?.status)+'</summary>'+[...(f.audits?.[k]?.corrections||[]),...(f.audits?.[k]?.remaining||[])].map(c=>'<p>'+esc(c)+'</p>').join('')+'</details>');
  const sections=[...new Set(visible.flatMap(k=>f.reviews[k].findings.map(x=>x.section)))];
  for(const s of sections)h+='<h2 class="h2" style="margin:20px 0 10px">'+esc(s)+'</h2>'+grid(a=>(a.findings.filter(x=>x.section===s).map(researchItem).join('')||'No finding supplied.')+(s==='Statistical analysis'?metricTable(a):s==='Literature review'?studies(a):s==='Improved proposal'?researchFigure(a.meta?.diagram):''));
  h+='<h2 class="h2" style="margin:20px 0 10px">References</h2>'+grid(a=>[...new Set([...a.findings.flatMap(x=>x.sources),...(a.meta?.studies||[]).map(v=>v.source)])].map(id=>'<p>'+sourceLink(id)+' '+esc(f.papers.find(p=>p.id===id)?.title||'')+'</p>').join('')||'No cited records.');
@@ -1970,7 +1972,8 @@ const Quality={index:0,style:0,render(){
   for(const [k,v] of Object.entries(f.reviews)){
    if(['General','Evaluator','Chair'].includes(k))continue;
    const ids=[...cited(k)].filter(id=>chair.has(id));
-   links.push({name:k,n:ids.length,idx:insight.push(answer(k,'Specialist findings')+note('Shared IDs · '+(ids.join(', ')||'None')))-1});
+   const matches=Object.entries(f.memory||{}).filter(([id])=>id.startsWith(k+'-')).map(([id,m])=>note(id+' · '+(m.possible_matches.join(', ')||'No clear wording match'))).join('');
+   links.push({name:k,n:ids.length,idx:insight.push(answer(k,'Specialist findings')+note('Possible section matches use shared words. Rephrased findings can be missed.')+matches+note('Shared IDs · '+(ids.join(', ')||'None')))-1});
   }
   if(links.length){
    const height=links.length*52+24;
@@ -1996,13 +1999,13 @@ const Quality={index:0,style:0,render(){
    h=vHero(f)+note('Observed counts only. These cannot determine which answer is better.')+
     '<div class="v7stats">'+tile('Findings',findingCounts(x=>x.length),8)+tile('Distinct sources cited',findingCounts(x=>new Set(x.flatMap(v=>v.sources)).size),5)+tile('Findings with citations',findingCounts(x=>x.filter(v=>v.sources.length).length),5)+'</div>'+vUsage(f);
  }
- if(q===1)h=ratings;
+ if(q===1)h=ratings+note('0 absent or contradicted · 3 adequate with gaps · 5 specific and fully supported. Unavailable criteria are excluded. Select a rating for the judge’s explanation.');
  if(q===3)h=vbox('Requirement coverage',h)+'<details class="adv"><summary>Weaknesses</summary>'+table(parts.filter(r=>r.kind==='weakness'))+'</details>';
  if(q===4&&group.length){
  const names=['Single only','Both','Council only'];
  h=vgrid(vbox('Findings identified by the judge','<svg viewBox="0 0 480 280"><circle cx="166" cy="135" r="116" fill="#9ce4d9"/><circle cx="314" cy="135" r="116" fill="#c7baff"/><path d="M240 46 A116 116 0 0 1 240 224 A116 116 0 0 1 240 46" fill="#9bbfec"/>'+names.map((n,j)=>{let set=group.filter(r=>partition(r)===n),id=insight.push('<h3>'+n+'</h3>'+set.map(r=>'<p>'+esc(r.topic)+' · '+esc(r.explanation)+'</p>').join(''))-1;return '<g data-ins="'+id+'" text-anchor="middle" fill="#192945"><text x="'+(118+j*122)+'" y="136" font-size="36">'+set.length+'</text><text x="'+(118+j*122)+'" y="162" font-size="14">'+n+'</text></g>'}).join('')+'</svg>'+note('Select a count. Circle areas are schematic.')),vbox('Finding index',h))}
  if(q===5)h=vgrid(...['General','Chair'].map((k,i)=>vbox(i?'Council':'Single agent',(f.reviews[k]?.findings||[]).map(x=>'<div class="v7event">'+esc(x.observation)+'<p>↳ '+(x.sources.map(sourceLink).join(' ')||'No linked record')+'</p></div>').join('')||'No findings.')))+note('Source links are recorded citations. Check each claim against the original.')+'<details><summary>Topic depth</summary>'+h+'</details>';
- if(q===7)h=vbox('Specialists and shared citations',h);
+ if(q===7)h=vbox('Specialists and shared citations',h+['Literature','Novelty','Methods','Statistics','Challenge','Chair'].map(k=>note(k+' · '+(f.reviews[k]?f.reviews[k].findings.length+' findings':f.roles.includes(k)?'No completed review':'Outside this run plan'))).join(''));
  if(q===8)h=pairSheet(f);
  if(q===9)h=vUsage(f)||h;
  const el=$('#pg-quality');

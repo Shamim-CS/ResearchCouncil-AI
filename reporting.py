@@ -318,7 +318,7 @@ def preview(paths,kind):
 
 
 def final_pdf(r,key,path):
-    """Two sections per portrait page, plus a linked source register."""
+    """Fit measured text and chart blocks within the depth-specific page budget."""
     from reportlab.pdfgen.canvas import Canvas
     from reportlab.lib.utils import simpleSplit
     c=Canvas(str(path),pagesize=(612,792))
@@ -365,57 +365,71 @@ def final_pdf(r,key,path):
                 text(48,y-16-j*14,str(label)+'   '+str(v),9)
             if not g['values']:text(48,y-32,' / '.join(g['labels']),10,ink,False,500,3)
         text(42,y-142,g['note'],9,muted,False,520,2)
-    page('Research assessment')
-    text(42,679,meta.get('title') or r['task'],16,ink,True,520,3)
-    panel(42,563,524,49)
-    text(57,582,meta.get('recommendation','Review'),15,accent,True)
-    text(42,532,a['summary'],12,ink,False,520,13)
-    stats=r.get('evidence',{}).get('STAT1',{}) if key=='Chair' or r.get('shared_tools') else {}
-    m=stats.get('percent',{})
-    if m:
-        for i,name in enumerate(['Accuracy','Majority baseline','Recall']):
-            x=42+177*i
-            panel(x,228,166,74)
-            text(x+12,279,name,11,muted)
-            text(x+12,245,str(m[name])+'%' if m[name]!=None else 'Undefined',18,accent,True)
-        text(42,210,'STAT1   /   '+stats['scope']+'   /   '+str(stats['n'])+' valid binary predictions',9,muted)
-        text(42,189,'  /  '.join(k+' '+(str(v)+'%' if v is not None else 'undefined') for k,v in m.items() if k not in ('Accuracy','Recall','Majority baseline')),9,muted,False,520,2)
     audit=r.get('audits',{}).get(key,{})
-    text(42,149,'Quality review   /   '+audit.get('status','Unavailable'),12,accent,True)
-    text(42,128,' '.join(audit.get('remaining',[])) or 'Check substantive claims against primary evidence. Automated checks are limited.',10,muted,False,520,6)
-    c.showPage()
-    for n,(title,indexes) in enumerate([('Prior work and novelty',[0,1]),('Data and statistical analysis',[2,4]),('Risks and experimental design',[5,3]),('Improved research proposal',[6,7])]):
-        page(title)
-        y=677
-        items=[a['findings'][i] for i in indexes if i<len(a['findings'])]
-        study=meta.get('studies',[])[:3] if n==0 else []
-        diagram=meta.get('diagram') if n==3 else None
-        refs=list(dict.fromkeys(k for item in a['findings'] for k in item['sources']))[:5] if n==3 else []
-        figs=sum(bool(x.get('figure')) for x in items)+bool(diagram)
-        available=615-figs*169-len(study)*51-len(refs)*15
-        height=available/2
-        for item in items:
-            text(42,y,item.get('section','Finding'),14,accent,True)
-            prose=item['observation']+' '+item['action']
-            size=11
-            while size>9 and len(simpleSplit(prose,FONT,size,520))*(size+4)>height-61:size-=.5
-            text(42,y-22,prose,size,ink,False,520,max(1,int((height-55)/(size+4))))
-            for j,k in enumerate(item['sources'][:8]):ref(42+j*65,y-height+22,k,61)
+    findings=a['findings']
+    refs=list(dict.fromkeys([k for item in findings for k in item['sources']]+[v['source'] for v in meta.get('studies',[])]))
+    pilot=r.get('evidence',{}).get('PILOT',[])
+    if pilot and 'PILOT' not in refs:refs.append('PILOT')
+    labels={'STAT1':'Python statistical analysis','DATA':'Uploaded dataset','CHECKS':'Local dataset checks','PILOT':'User-reported comparisons. Original predictions unverified.'}
+    def layout(size,limit):
+        blocks=[]
+        def prose(label,value,cap=limit,ids=()):
+            lines=min(cap,max(1,len(simpleSplit(' '.join(value.split()),FONT,size,520))))
+            blocks.append(('text',28+lines*(size+4)+(18 if ids else 0),(label,value,lines,ids)))
+        prose(meta.get('title') or 'Executive summary',a['summary'],min(12,limit))
+        m=a.get('metrics',{})
+        if m:prose('Calculated metrics · STAT1','    /    '.join(k+' '+(str(v)+'%' if v!=None else 'undefined') for k,v in m.items()),4)
+        if pilot:
+            blocks.append(('pilot',32+len(pilot)*18,pilot))
+        for idx,item in enumerate(findings):
+            prose(item.get('section','Finding'),item['observation']+'  '+item['action'],limit,item['sources'][:8])
+            if item.get('figure'):blocks.append(('chart',181,item['figure']))
+            if idx==0:
+                for study in meta.get('studies',[]):
+                    prose('Comparison · '+study['source'],study['comparison'],3)
+        if meta.get('diagram'):blocks.append(('chart',181,meta['diagram']))
+        if refs:blocks.append(('refs',28+16*min(10,len(refs)),refs[:10]))
+        pages=[[]]
+        left=549
+        for block in blocks:
+            if block[1]>left:
+                pages.append([])
+                left=633
+            pages[-1].append(block)
+            left-=block[1]
+        return pages
+    maximum=3 if r['depth']=='Quick' else 5
+    for size,limit in [(11,24),(10,18),(9,15),(9,10),(9,7),(9,5),(9,3),(9,2)]:
+        pages=layout(size,limit)
+        if len(pages)<=maximum:break
+    for n,blocks in enumerate(pages[:maximum]):
+        page('Research assessment' if not n else 'Research analysis')
+        y=676
+        if not n:
+            panel(42,611,524,78)
+            text(54,665,audit.get('status','Unchecked')+'   /   '+meta.get('recommendation','Review'),13,accent,True,494)
+            text(54,644,' '.join(audit.get('remaining',[])) or 'Verify claims against original sources.',9,muted,False,494,3)
+            y-=84
+        for kind,height,value in blocks:
+            if kind=='chart':chart(value,y)
+            elif kind=='pilot':
+                text(42,y,'Reported F1 · unverified',12,accent,True)
+                for x,label in [(315,'Before'),(394,'After'),(476,'Change')]:text(x,y,label,10,muted,True)
+                for j,row in enumerate(value):
+                    yy=y-20-18*j
+                    text(42,yy,row['label']+' / '+row['source'],9,ink,False,263)
+                    for x,k in [(315,'before'),(394,'after'),(476,'delta')]:
+                        text(x,yy,format(row[k],'+g' if k=='delta' else 'g'),10,'#AC4439' if row[k]<0 else ink,True)
+            elif kind=='refs':
+                text(42,y,'References' if len(refs)<=10 else 'Selected references · full list in Research outputs',12,accent,True)
+                for j,k in enumerate(value):
+                    ref(42,y-19-16*j,k,63)
+                    text(110,y-19-16*j,papers.get(k,{}).get('title') or labels.get(k,'Submitted document'),9,muted,False,451)
+            else:
+                label,body,lines,ids=value
+                text(42,y,label,12,accent,True)
+                text(42,y-19,body,size,ink,False,520,lines)
+                for j,k in enumerate(ids):ref(42+j*65,y-height+17,k,61)
             y-=height
-            if item.get('figure'):
-                chart(item['figure'],y)
-                y-=169
-        for v in study:
-            k=v['source']
-            panel(42,y-36,522,47)
-            ref(48,y-7,k,38)
-            text(91,y-4,papers[k]['year']+'  '+papers[k]['title'],9,ink,True,462)
-            text(91,y-18,v['comparison'],9,muted,False,462,2)
-            y-=51
-        if diagram:chart(diagram,y);y-=169
-        for k in refs:
-            ref(42,y,k,63)
-            text(110,y,papers.get(k,{}).get('title') or {'STAT1':'Python statistical analysis','DATA':'Uploaded dataset','CHECKS':'Local dataset checks'}.get(k,'Submitted document'),9,muted,False,451)
-            y-=15
         c.showPage()
     c.save()
