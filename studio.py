@@ -20,10 +20,10 @@ def estimate(prompt,output,rates):
     return round((prompt*rates[0]+output*rates[1])/1_000_000,9)
 
 def investigate(text, pdfs, dataset, query, providers, mode, model, follow, factory=Gemini, fetch=collect,
-                depth='Standard', input_price=None, output_price=None,advanced=False,scope="Council only"):
+                depth='Standard', input_price=None, output_price=None,advanced=False,scope="Council only",allocation=None,direct=False):
     import math
     if depth not in DEPTHS: raise ValueError('Unknown research depth.')
-    limits=DEPTHS[depth]
+    limits=dict(DEPTHS[depth],**(allocation or {}))
     if model.strip().removeprefix('models/')=='gemini-3.5-flash-lite':
         rates=(0.30,2.50)
     elif mode=='Tools only':
@@ -61,7 +61,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     if len(roles) + reserve_judge > limits['calls']:
         deferred = 'Challenge' if depth == 'Quick' else 'Novelty'
         roles.remove(deferred)
-    r=dict(routes=routes,roles=roles,mode=mode,model=model if roles else 'Tools only',proposal=text,
+    r=dict(direct=direct,routes=routes,roles=roles,mode=mode,model=model if roles else 'Tools only',proposal=text,
            reviews={},audit={},events=[],calls=0,tokens=0,papers=[],evidence={},usage={},active='',done=False)
     r.update(depth=depth,limits=limits,rates_per_million=rates,rounds=0,ledger=[],
              estimated_usd=0.0,remaining_usd=limits['budget'],partial=False)
@@ -80,10 +80,10 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         if not any(t for _,t in pages): raise ValueError('No PDF text. Use a searchable PDF.')
         r['tools']['PDF reader']=str(len(pages))+' pages'
         yield event(f'Documents • {len(pages)} pages indexed')
-    rows=research.pairs(text,pages)
+    rows=[] if direct else research.pairs(text,pages)
     if rows:
         yield event(f'Python • {len(rows)} reported F1 comparisons • PILOT • unverified')
-    if not providers and roles:
+    if not providers and roles and not direct:
         yield event('Public indexes disabled • external novelty cannot be verified')
     if 'Chair' in roles and 'Statistics' not in roles:
         yield event('Quick review • separate statistical review omitted by depth')
@@ -182,6 +182,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 evidence.pop('STAT1',None)
             if stats and (role!='General' or scope=='Both systems'):evidence['STAT1']=stats
             packet=dict(proposal=topic,evidence=evidence,committee=prior)
+            if direct:packet["direct"]=True
             if r.get('plan') and role not in ('Evaluator','Auditor'):packet['objectives']=r['plan']['objectives']
             if role=='Chair':packet['priorities']='Retain critical objections and explain any disagreement with evidence.'
             eligible=scope!='Off' and (role!='General' or scope=='Both systems')
@@ -445,7 +446,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             if hasattr(result,'meta'):
                 meta=result.meta.model_dump()
                 meta['studies']=[v for v in meta['studies'] if v['source'] in evidence and v['source'].startswith('S') and v['source'][1:].isdigit() and evidence[v['source']].get('excerpt')!='METADATA ONLY'][:3]
-                if not pages and not any(k.startswith('S') and k[1:].isdigit() and v.get('excerpt') not in ('METADATA ONLY',None,'') for k,v in evidence.items()):
+                if not direct and not pages and not any(k.startswith('S') and k[1:].isdigit() and v.get('excerpt') not in ('METADATA ONLY',None,'') for k,v in evidence.items()):
                     checked[0].update(observation='No external study excerpts were available. Prior work and originality remain unverified.',action='Search relevant indexes and verify the closest studies.',sources=[])
                     checked[0].pop('figure',None)
                 if stats and eligible and stats.get('percent'):
@@ -509,6 +510,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     for group in observed.values():r['evidence'].update(group)
     for k in drafts:
         if k not in r['reviews']:continue
+        if direct:continue
         r['audits'][k]=dict(status='Local checks only',flags=local_check(k),corrections=[],revisions=0,history=[])
         if depth!='Quick' and not r['partial']:
             yield from run_group(['Auditor'],'Audit '+k,target=k)
@@ -531,6 +533,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         if checks['status']!='Checks passed' and r['reviews'][k].get('meta',{}).get('recommendation','').strip().lower().startswith('proceed'):
             r['reviews'][k]['meta']['recommendation']='Further verification required'
         yield event(k+' • '+checks['status']+' • '+str(len(checks['remaining']))+' outstanding checks')
+    if direct:r['audits']['General']=dict(status='One pass · unaudited',remaining=[],revisions=0,flags=[],history=[])
     r['memory']=research.track(r['reviews'])
     if r['memory']:
         yield event('Council memory • '+str(sum(not m['possible_matches'] for m in r['memory'].values()))+' findings without a clear wording match in the final report')

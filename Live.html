@@ -539,7 +539,21 @@ body.present .nd .lb{font-size:14px}body.present .capt .ct{font-size:16px}body.p
 .dotDepth{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-weight:700;margin:auto}
 @media(max-width:850px){.proofGrid,.takeaways{grid-template-columns:1fr}.brief .pair{grid-template-columns:85px 1fr 55px;font-size:15px}.viewSwitch .seg{flex-wrap:wrap}.columns button{min-width:60px}}
 </style>
-<script defer src="./studio-charts.js"></script></head>
+<style>
+.shead,.tb,.race,.ctop,.v7tabs{flex-wrap:wrap!important;height:auto!important;overflow:visible!important}.tb{min-height:58px;padding-block:8px}.shead{padding-block:8px;min-height:48px}
+#modeSeg:not([hidden]){display:flex;flex-wrap:wrap;max-width:100%;height:auto}#modeSeg button{height:auto;min-height:29px;white-space:normal}
+.ct,.cd,.pbody,.capt,.concept,.ev-card,.v7box,.triGrid>*{min-width:0;overflow-wrap:anywhere;white-space:normal!important}.stage>.capt{max-height:160px;overflow:auto!important}#track{display:none}.race{gap:8px;padding-block:7px}#pg-live{overflow:auto}.live{min-height:580px}
+.triGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}.gauges{text-align:center}.gauges svg{max-width:170px;width:100%}.triplet{display:grid;grid-template-columns:minmax(88px,130px) 1fr 55px;gap:8px;align-items:center;margin:9px 0;font-size:13px}.triplet i{height:10px;border-radius:5px}.v7tabs button{max-width:100%;white-space:normal}.triHeat{display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:4px;font-size:12px;overflow-wrap:anywhere}.triHeat>*{padding:8px 4px}
+@media(max-width:1100px){.live:not(.nopanel){min-height:910px;grid-template-rows:600px 310px}.rail-top{padding:0;justify-content:center}.triGrid:not(.gauges){grid-template-columns:1fr}}
+@media(max-width:860px){#sbToggle{display:none}.tb-l{flex-basis:100%}.app .tb{padding:6px;gap:5px}.player{flex-wrap:wrap;max-width:100%;height:auto}.shead{padding:6px;gap:4px}.live{min-height:640px}.live:not(.nopanel){min-height:975px;grid-template-rows:660px 315px}.ctop{gap:5px}.stage>.capt .ct{flex-basis:100%}#modeSeg button{font-size:11px;padding:5px}.brand{display:none}.gauges{font-size:11px}.race{display:flex}}
+@media(max-width:860px){
+body .app,body .app.collapsed{grid-template-columns:54px minmax(0,1fr)!important;transition:none}
+.wrap{padding:12px 10px 40px}.wrap .btn{max-width:100%;height:auto;min-height:30px;white-space:normal;padding:6px 9px}
+.reportGrid,.lgrid,.ws,.wrap .v7stats{grid-template-columns:minmax(0,1fr)!important}.triHeat{grid-template-columns:1.35fr repeat(3,minmax(0,1fr));font-size:11px}
+.wrap .card,.wrap .v7box{padding:11px}.wrap,.wrap>*{overflow-wrap:anywhere;min-width:0}.comp-bar,.between,.togs{flex-wrap:wrap}
+.tb .player{min-width:0!important}.depth{font-size:11px}.depth td,.depth th{padding:6px 3px}.depth td:first-child{white-space:normal}
+}
+</style><script defer src="./studio-charts.js"></script></head>
 <body>
 <div class="app" id="app">
   <aside class="rail">
@@ -570,7 +584,7 @@ body.present .nd .lb{font-size:14px}body.present .capt .ct{font-size:16px}body.p
               <div class="seg" id="modeSeg"></div>
               <div class="seg" id="layoutSeg"></div>
               <button class="btn sm" id="followBtn" title="Camera follows the active agent"></button>
-              <button class="btn sm" id="jumpAx">arXiv</button><button class="btn sm" id="jumpAudit">Run custom checks</button><div class="track" id="track"></div>
+              <div class="track" id="track"></div>
               <button class="ib sm" id="panelBtn" title="Show or hide the side panel" aria-label="Toggle side panel"></button>
             </div>
             <div class="canv" id="canv">
@@ -701,7 +715,7 @@ SIM.agents = {
   single:{name:'Single-Agent baseline',short:'Single agent',icon:'bot',color:'#08776c',plain:'One AI agent with the same model and tools, working alone.',resp:['Investigate every aspect alone','Write one answer'],tools:['search_pubmed','search_semantic_scholar','search_openalex','lookup_crossref']},
   core_s:{name:'Working memory',short:'Working memory',icon:'db',color:'#08776c',plain:'The single agent\'s own notes.'},
   final_s:{name:'Single-agent answer',short:'Single answer',icon:'target',color:'#08776c',plain:'The single agent\'s recommendation.'},
-  judge:{name:'Independent Judge',short:'Judge',icon:'gavel',color:'#475569',plain:'Sits outside the committee and scores two anonymized answers with a fixed rubric.',resp:['Receive answers labelled only A and B','Score 8 criteria from 0 to 5','Explain every score with examples'],tools:['rubric']},
+  judge:{name:'Independent Judge',short:'Judge',icon:'gavel',color:'#475569',plain:'Sits outside the committee and scores three anonymized answers with a fixed rubric.',resp:['Receive answers labelled only A, B and C','Score 8 criteria from 0 to 10','Explain every score with examples'],tools:['rubric']},
   user:{name:'Researcher',icon:'compose',color:'#6b6f78'},system:{name:'System',icon:'info',color:'#6b6f78'}
 };
 /* ---- tools ---- */
@@ -774,7 +788,7 @@ def design_checklist(protocol: str, framework: str = "TRIPOD", focus=None) -> di
     return {"status": "success", "items_checked": len(items), "gaps": gaps}`}
 };
 /* ---- graph layouts (centers) ---- */
-const RING = {cx:700, cy:375, r:195};
+const RING = {cx:766, cy:375, r:195};
 const ringPos = deg => ({x:Math.round(RING.cx + RING.r * Math.cos(deg * Math.PI / 180)), y:Math.round(RING.cy + RING.r * Math.sin(deg * Math.PI / 180))});
 SIM.graphs = {
   council:{vb:[0,0,1200,720],
@@ -834,7 +848,7 @@ const agentOf = id => SIM.agents[id] || {name:id, icon:'info', color:'#777'};
 const av = (id, size) => { const a = agentOf(id); return `<span class="av" style="--ac:${a.color}${size ? `;width:${size}px;height:${size}px` : ''}" title="${esc(a.name)}">${ic(a.icon)}</span>`; };
 function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
 const S = {
-  page:'workspace', mode:'compare', layout:'split', view:'simple', theme:'light', collapsed:false, follow:true, panel:false, ptab:'tool', present:false,
+  page:'workspace', mode:'compare', layout:'unified', view:'simple', theme:'light', collapsed:false, follow:true, panel:false, ptab:'tool', present:false,
   inputs:{text:'', papers:[], dataset:null, depth:'standard', model:'gemini-3.5-flash-lite', providers:[], agentSearch:false, judge:true},
   run:{built:false, events:[], i:0, playing:false, done:false, speed:1, active:new Set(), flags:{}},
   node:{}, mem:[], calls:{}, last:null,
@@ -857,7 +871,7 @@ function toBackend(e){
 }
 function flags(i = S.inputs){ return {idea:!!i.text.trim(), doc:i.papers.length > 0, data:!!i.dataset}; }
 function activeFor(mode, f){
-  const a = new Set(); if(!(f.idea || f.doc || f.data)) return a;
+  const a = new Set(['plain','provided','direct','anonA','anonB','anonC']); if(!(f.idea || f.doc || f.data)) return a;
   if(f.idea) a.add('in_idea'); if(f.doc) a.add('in_doc'); if(f.data) a.add('in_data');
   Object.keys(SIM.tools).filter(t=>mode!=='single'||!t.startsWith('x_')).forEach(t => a.add(t));
   if(mode !== 'single'){
@@ -897,7 +911,7 @@ const Engine = {
   prev(){ if(!S.run.built || S.run.i <= 1) return; S.run.playing = false; this.stop(); this.seekIndex(S.run.i - 2); },
   restart(){ if(S.run.built) this.reset(); },
   replay(){ this.ensure(); this.reset(true); this.play(); },
-  skip(){ this.ensure(); S.run.playing = false; this.stop(); while(S.run.i < S.run.events.length) this.apply(S.run.events[S.run.i++]); S.run.done = !busy; UI.refresh(); },
+  skip(){ this.ensure(); S.run.playing = false; this.stop(); while(S.run.i < S.run.events.length) this.apply(S.run.events[S.run.i++]); S.run.done = !busy; UI.refresh(); if(!busy&&finished?.triple&&S.page==='live')UI.go('quality'); },
   setSpeed(v){ S.run.speed = v; if(S.run.playing) this.schedule(); UI.chrome(); },
   seekIndex(idx){ this.reset(true); const R = S.run; for(let k = 0; k <= idx && k < R.events.length; k++) this.apply(R.events[k]); R.i = Math.min(idx + 1, R.events.length); R.done = R.i >= R.events.length; UI.refresh(); },
   seek(id){ this.ensure(); const idx = S.run.events.findIndex(e => e.id === id); if(idx < 0) return false; S.run.playing = false; this.stop(); this.seekIndex(idx); return true; },
@@ -935,6 +949,8 @@ function loopStage(e){
   return 4;
 }
 function flowsOf(e){
+  if(e.agent==='plain')return e.type==='answer'?[['plain','direct','h']]:[['provided','plain','h']];
+  if(e.agent==='judge'&&e.stage)return ['anonA','anonB','anonC'].map(a=>[a,'judge','h']);
   if(!e.tool&&e.type.startsWith('tool_'))return [];
   const core = e.agent === 'single' ? 'core_s' : 'core';
   switch(e.type){
@@ -995,8 +1011,8 @@ class NetView {
     const g = this.g, N = g.N; let h = `<g class="vp">`;
     if(g.boundary){ const b = g.boundary; h += `<circle class="boundary" cx="${b.cx}" cy="${b.cy}" r="${b.r}"/><text class="blabel" x="${b.cx}" y="${b.cy + b.r - 12}" text-anchor="middle">${b.label}</text>`; }
     h += `<g class="g-edges">${g.E.map(([a, b, k]) => `<path class="edge ${k === 'spoke' ? 'spoke' : ''}" data-a="${a}" data-b="${b}" d="${this.path(a, b, k)}"/>`).join('')}</g>`;
-    if(g.N.x_time)h+=`<text x="22" y="62" style="fill:var(--multi);font-size:15px;font-weight:750">CUSTOM DATA CHECKS</text>`;
-    h += `<text class="tlabel" x="${g.rows[0].x0}" y="${g.rows[0].y - 18}">EXTERNAL TOOLS</text>`;
+    if(g.N.x_time&&g.name!=="single")h+=`<text x="22" y="62" style="fill:var(--multi);font-size:15px;font-weight:750">CUSTOM DATA CHECKS</text>`;
+    if(g.rows.length)h += `<text class="tlabel" x="${g.rows[0].x0}" y="${g.rows[0].y - 18}">EXTERNAL TOOLS</text>`;
     h += `<g class="g-chips">${Object.entries(N).filter(([, n]) => n.type === 'tool').map(([id, n]) => `<g class="chip" data-id="${id}" transform="translate(${n.x - n.w / 2},${n.y - n.h / 2})"><rect width="${n.w}" height="${n.h}" rx="7"/><text x="${n.w / 2}" y="16" text-anchor="middle">${esc(SIM.tools[id].label)}</text></g>`).join('')}</g>`;
     h += `<g class="g-trans"></g><g class="g-nodes">`;
     Object.entries(N).forEach(([id, n]) => {
@@ -1026,7 +1042,7 @@ class NetView {
     this.vp = $('.vp', this.svg);
     this.paint(); this.apply(false);
   }
-  inputSub(id){ const i = S.inputs; if(id === 'in_idea') return i.text.trim() ? `${i.text.trim().split(/\s+/).length} words` : 'Not provided'; if(id === 'in_doc') return i.papers.length ? plural(i.papers.length, 'PDF') : 'Not provided'; return i.dataset ? i.dataset.kind.toUpperCase() : 'Not provided'; }
+  inputSub(id){ if(id==='provided')return 'Context'; const i = S.inputs; if(id === 'in_idea') return i.text.trim() ? `${i.text.trim().split(/\s+/).length} words` : 'Not provided'; if(id === 'in_doc') return i.papers.length ? plural(i.papers.length, 'PDF') : 'Not provided'; return i.dataset ? i.dataset.kind.toUpperCase() : 'Not provided'; }
   paint(){
     if(!this.g) return;
     const act = S.run.built ? S.run.active : activeFor(S.mode, flags()), last = S.last;
@@ -1042,7 +1058,7 @@ class NetView {
     $$('.edge', this.svg).forEach(el => { const a = el.dataset.a, b = el.dataset.b, k = a + '>' + b;
       el.classList.toggle('off', !(act.has(a) && act.has(b))); el.classList.toggle('hot', !!hot[k]); el.classList.toggle('used', used.has(k) && !hot[k]);
       el.style.setProperty('--hc', hot[k] === 'mem' ? 'var(--multi)' : `var(--s-${S.node[last && last.agent] || 'communicating'})`); });
-    const usedT = new Set(); S.run.events.slice(0, S.run.i).forEach(e => { if(e.tool && e.type === 'tool_called') usedT.add(e.tool); });
+    const usedT = new Set(); S.run.events.slice(0, S.run.i).forEach(e => { if(e.stage===last?.stage&&e.tool && e.type === 'tool_called') usedT.add(e.tool); });
     $$('.chip', this.svg).forEach(el => { const id = el.dataset.id;
       el.classList.toggle('run', !!(last && last.tool === id && last.type === 'tool_called'));
       el.classList.toggle('ok', !!(last && last.tool === id && last.type === 'tool_result'));
@@ -1196,7 +1212,7 @@ const Workspace = {
     const i = S.inputs;
     $('#pg-workspace').innerHTML = `<div class="wrap">
       <div class="between wr"><div><div class="k">Research studio  /  Live backend</div><h1 class="h1" style="margin-top:6px">What would you like to investigate?</h1>
-        <p class="lede">Follow each tool request, inspect the evidence and compare two reviews of the same question.</p></div>
+        <p class="lede">Follow each tool request, inspect the evidence and compare three reviews of the same question.</p></div>
         <button class="btn" id="wsEx">${ic('spark')}Load readmission example</button></div>
       <div class="ws"><div>
         <div class="comp"><textarea id="wsText" aria-label="Research idea or question" placeholder="Describe your research idea, question or proposal.">${esc(i.text)}</textarea>
@@ -1209,9 +1225,9 @@ const Workspace = {
   <p class="small muted">Select indexes for public literature. With none selected, external novelty remains unverified. With agent queries enabled, generated phrases based on your inputs go to selected indexes. Leave indexes off to disable public search.</p>
   <label>Custom tools and dataset checks <select id="scope" class="select">${['Council only','Both systems','Off'].map(k=>`<option ${k===opts.scope?'selected':''}>${k}</option>`).join('')}</select></label>
   <details style="margin-top:10px"><summary>Required dataset columns</summary><p>Timing uses hours_from_cutoff. Split overlap uses subject_id and split (train/test). Recall uses group, split, actual and predicted (0/1). Only compatible checks run.</p></details></div>
-        <div class="card" style="margin-top:14px"><div class="between"><div><div class="h3">Research depth</div><div class="small muted">Limits that keep runs predictable. Click a column to choose.</div></div><span class="tag m">${SIM.depth[i.depth].label}</span></div>
+        <div class="card" style="margin-top:14px"><div class="between"><div><div class="h3">Research depth</div><div class="small muted">${S.mode==='compare'?'Total model budget across all stages.':S.mode==='plain'?'One response at the selected report depth.':'Click a column to choose.'}</div></div><span class="tag m">${SIM.depth[i.depth].label}</span></div>
           <table class="depth"><thead><tr><th></th>${Object.entries(SIM.depth).map(([k, d]) => `<th class="${i.depth === k ? 'on' : ''}" data-depth="${k}" tabindex="0">${d.label}</th>`).join('')}</tr></thead><tbody>
-          ${[['Maximum papers','papers',v => v],['Maximum model calls','calls',v => v],['Tool requests per agent','label',v=>({Quick:2,Standard:5,Deep:10})[v]],['Feedback rounds','rounds',v => v],['Target budget','budget',v => '$' + v.toFixed(2)]].map(([l, k, f]) => `<tr><td>${l}</td>${Object.entries(SIM.depth).map(([dk, d]) => `<td class="num ${i.depth === dk ? 'on' : ''}" data-depth="${dk}">${f(d[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+          ${[['Papers per agentic run','papers',v => v],['Maximum model calls','calls',v => v],['Tool requests per agent','label',v=>['plain','tools'].includes(S.mode)?0:({Quick:2,Standard:5,Deep:10})[v]],['Feedback rounds','rounds',v => v],['Target budget','budget',v => '$' + v.toFixed(2)]].map(([l, k, f]) => `<tr><td>${l}</td>${Object.entries(SIM.depth).map(([dk, d]) => `<td class="num ${i.depth === dk ? 'on' : ''}" data-depth="${dk}">${f(depthValue(dk,k,d[k]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <details class="adv"><summary>${ic('wrench')}Advanced settings <span class="small muted" style="font-weight:400">Model, search providers, evaluation</span>${ic('chevd','chev')}</summary><div class="adv-b" id="wsAdv"></div></details>
       </div>
       <div style="display:flex;flex-direction:column;gap:12px;position:sticky;top:0">
@@ -1266,7 +1282,7 @@ const Workspace = {
     $('#wsAdv').innerHTML=`<label>Model ID<input class="select" id="aModel" value="${esc(opts.model)}"></label>
     <div>Custom USD / million tokens, input and output<br>${['inputPrice','outputPrice'].map(k=>`<input class="select" type="number" min="0" step=".01" style="width:110px" id="${k}" value="${opts[k]}">`).join('')}</div>
       <button class="sw ${i.agentSearch ? 'on' : ''}" id="aSearch"><i></i>Let agents write their own search queries</button>
-      <button class="sw ${i.judge ? 'on' : ''}" id="aJudge"><i></i>Run the independent judge (Compare Both)</button>
+      <button class="sw ${i.judge ? 'on' : ''}" id="aJudge"><i></i>Run the independent judge (Compare All Three)</button>
       <div class="note info" style="grid-column:1/-1">${ic('lock')}<span>API keys are never entered here. The Python backend reads them on the server (for example from Colab secrets).</span></div>`;
     $('#aModel').oninput=e=>opts.model=e.target.value;
     for(const k of ['inputPrice','outputPrice'])$('#'+k).oninput=e=>opts[k]=Number(e.target.value);
@@ -1275,7 +1291,7 @@ const Workspace = {
     $('#aJudge').onclick = () => { i.judge = !i.judge; this.adv(); this.plan(); Store.save(); };
   },
   modes(){
-    $('#wsModes').innerHTML = [['tools','Tools only','File checks and search without Gemini.','wrench'],['single','Single Agent','One agent investigates alone.','bot'],['multi','Multi-Agent','Up to six specialist roles.','users'],['compare','Compare Both','Independent answer and committee review.','columns']]
+    $('#wsModes').innerHTML = [['plain','Traditional LLM','One response using submitted context only.','file'],['tools','Tools only','File checks and search without Gemini.','wrench'],['single','Single Agent','One agent investigates alone.','bot'],['multi','Multi-Agent Council','Up to six specialist roles.','users'],['compare','Compare All Three','Traditional LLM → Single Agent → Council','columns']]
       .map(([k, n, d, icn]) => `<button class="mode ${S.mode === k ? 'on' : ''}" data-mode="${k}" role="radio" aria-checked="${S.mode === k}"><span class="ico">${ic(icn)}</span><span><b>${n}</b><small>${d}</small></span><span class="rad"></span></button>`).join('');
     $$('#wsModes [data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
   },
@@ -1284,16 +1300,14 @@ const Workspace = {
     const f = flags(), p = plan(f, S.mode), any = f.idea || f.doc || f.data;
     const names = {lit:'Literature',nov:'Novelty',meth:'Methodology',stat:'Statistics',adv:'Adversarial',meta:'Meta-Reviewer'};
     let roles=iRoles();
-    el.innerHTML='<div class="h3">Run plan</div><div class="chips">'+roles.map(k=>'<span>'+k+'</span>').join('')+'</div><p class="small muted">'+(S.mode==='compare'&&S.inputs.judge?'One call reserved for scoring within budget. Use Both systems for comparable local tool access.':'Agents can choose compatible tools within the selected budget.')+'</p>';
+    el.innerHTML='<div class="h3">Run plan</div><div class="chips">'+roles.map(k=>'<span>'+k+'</span>').join('')+'</div><p class="small muted">'+(S.mode==='compare'&&S.inputs.judge?'Blind scoring has its own call allowance. Both systems grants tool access to Single Agent and Council.':'Agents can choose compatible tools within the selected budget.')+'</p>';
     function iRoles(){
       if(S.mode==='tools')return ['Python tools only'];
-      if(S.mode==='single')return ['Single agent'];
-      const set=S.inputs.depth==='quick'?[f.data?'Statistics':'Literature',...(S.mode==='compare'?[]:['Methods'])]:[...(f.idea||f.doc||S.inputs.providers.length?['Literature','Novelty']:[]),'Methods','Statistics'];
-      const roles=[...set,'Challenge','Chair',...(S.mode==='compare'?['Single agent']:[])];
-      if(S.mode==='compare'&&S.inputs.judge){
-        
-        roles.push('Blind judge');
-      }
+      if(S.mode==='plain')return ['Traditional LLM · one call · public search and tools disabled'];if(S.mode==='single')return ['Single agent'];
+      if(S.mode==='compare')return ['Traditional LLM','Single Agent','Multi-Agent Council',...(S.inputs.judge?['Independent Judge']:[])];
+      const set=S.inputs.depth==='quick'?[f.data?'Statistics':'Literature','Methods']:[...(f.idea||f.doc||S.inputs.providers.length?['Literature','Novelty']:[]),'Methods','Statistics'];
+      const roles=[...set,'Challenge','Chair'];
+      
       return roles;
     }
     const g = $('#wsGo'); if(g) g.disabled = !any;
@@ -1305,7 +1319,7 @@ const Workspace = {
 function setMode(m){
   if(busy)return toast('Please wait for the run to finish.');
   if(S.mode===m)return;Engine.reset(true);S.run.built=false;S.run.events=[];S.mode=m;finished=null;failure='';
-  if(S.page==='live')UI.go('workspace');else{Workspace.modes();Workspace.plan();UI.chrome()}
+  if(S.page==='live')UI.go('workspace');else{Workspace.render();UI.chrome()}
 }
 /* ---------------- Live investigation ---------------- */
 let guided=false;
@@ -1333,13 +1347,10 @@ function showStory(e){
  if($('#storyVote'))$('#storyVote').onclick=()=>UI.go('blind');
 }
 const Live = {
-  graphs(){ if(S.mode === 'single') return ['single', null]; if(S.mode === 'multi') return ['council', null]; return S.layout === 'split' ? ['single','council'] : ['unified', null]; },
+  graphs(){return [stageGraph(),null]},
   render(){
-    $('#modeSeg').innerHTML = [['single','Single','bot'],['multi','Multi-Agent','users'],['compare','Compare Both','columns']].map(([k, l, i]) => `<button class="${S.mode === k ? 'on' : ''}" data-mode="${k}">${ic(i)}${l}</button>`).join('');
-    $('#modeSeg').hidden=true;
-    const ls = $('#layoutSeg'); ls.hidden = S.mode !== 'compare';
-    ls.innerHTML = [['split','Side by side','columns'],['unified','One canvas','merge']].map(([k, l, i]) => `<button class="${S.layout === k ? 'on' : ''}" data-layout="${k}">${ic(i)}${l}</button>`).join('');
-    $$('#layoutSeg [data-layout]').forEach(b => b.onclick = () => { S.layout = b.dataset.layout; Store.save(); this.render(); this.visible().forEach(v => v.fit()); });
+    S.layout='unified';
+    $('#layoutSeg').hidden=true;
     $('#followBtn').innerHTML = `${ic('focus')}<span class="plabel">${S.follow ? 'Following active agent' : 'Follow active agent'}</span>`; $('#followBtn').title = S.mode === 'compare' && S.layout === 'split' ? 'Camera follow applies to the one-canvas and single-system views' : 'Camera follows the active agent'; $('#followBtn').classList.toggle('pri', S.follow);
     $('#panelBtn').innerHTML = ic('panel'); $('#liveGrid').classList.toggle('nopanel', !S.panel);
     const [ga, gb] = this.graphs();
@@ -1354,10 +1365,8 @@ const Live = {
   visible(){ return [views.A, $('#viewB').hidden ? null : views.B].filter(Boolean); },
   update(e){
     const R = S.run, last = S.last; showStory(last);
-    for(const [selector,id,text] of [['#jumpAudit','x_','Checks'],['#jumpAx','t_ax','arXiv']]){
-      const b=$(selector),idx=R.events.findIndex(x=>x.tool?.startsWith(id));
-      b.hidden=idx<0;b.textContent=text;b.onclick=()=>{Engine.pause();guided=true;Engine.seekIndex(idx)};
-    }
+    stageTabs();
+    if(views.A.name!==stageGraph()){Particles.clear();views.A.setGraph(stageGraph())}
     this.visible().forEach(v => { v.paint(); if(e) v.animate(e); });
     const ph = [['Task','input'],['Routing','route'],['Investigation','tool'],['Challenge','challenge'],['Revision','revision'],['Synthesis','answer'],['Evaluation','judge']];
     const stageOf = x => !x ? -1 : x.type === 'input' ? 0 : ['route','assign'].includes(x.type) ? 1 : ['challenge'].includes(x.type) || x.concept === 'Feedback loop' ? 3 : x.type === 'revision' ? 4 : x.sys === 'judge' ? 6 : ['answer','run_complete'].includes(x.type) && x.sys === 'multi' || x.agent === 'meta' ? 5 : 2;
@@ -1383,7 +1392,7 @@ const Live = {
     // race
     const race = $('#race');
     race.hidden=!R.built;
-    race.innerHTML='<b>'+status()+'</b><span>'+Number(tick.calls||0)+' model calls · '+Number(tick.tokens||0)+' tokens · $'+Number(tick.usd||0).toFixed(6)+' estimated</span>'+(finished?'<button class="btn sm pri" data-go="'+(finished.mode==='Compare Both'?'blind':'report')+'">Open results</button>':'<span>Pause affects playback only</span>');
+    race.innerHTML='<b>'+status()+'</b><span>'+Number(last?.usage?.calls||0)+' model calls · '+Number(last?.usage?.tokens||0)+' tokens · $'+Number(last?.usage?.usd||0).toFixed(6)+' estimated</span>'+(finished?'<button class="btn sm pri" data-go="'+(finished.triple?'quality':'report')+'">Open results</button>':'<span>Pause affects playback only</span>');
     this.panel(e);
   },
   panel(e){
@@ -1573,15 +1582,15 @@ const Guide={toggle(){toast('Start in Workspace. Click any network node for deta
    ===================================================================== */
 let busy=false, finished=null, downloads=[], failure='', tick={}, audience=null, query='',prior={},counter=0;
 const agents={General:'single',Literature:'lit',Novelty:'nov',Methods:'meth',Statistics:'stat',Challenge:'adv',Chair:'meta',Evaluator:'judge'};
-const toolIds={'Timing audit':'x_time','Split audit':'x_split','Recall gap':'x_gap','Dataset profiler':'t_pandas','PDF reader':'t_pdf','arXiv':'t_ax','Semantic Scholar':'t_s2',Crossref:'t_crossref',OpenAlex:'t_openalex',PubMed:'t_pubmed'};
-const opts={scope:'Council only',query:'',consent:false,model:'gemini-3.5-flash-lite',inputPrice:0,outputPrice:0};
+const toolIds={'Statistical analysis':'t_stats','Timing audit':'x_time','Split audit':'x_split','Recall gap':'x_gap','Dataset profiler':'t_pandas','PDF reader':'t_pdf','arXiv':'t_ax','Semantic Scholar':'t_s2',Crossref:'t_crossref',OpenAlex:'t_openalex',PubMed:'t_pubmed'};
+const opts={scope:'Both systems',query:'',consent:false,model:'gemini-3.5-flash-lite',inputPrice:0,outputPrice:0};
 function status(){
  return failure?'Stopped':busy?'Receiving live events':finished?(finished.partial?'Partial results':'Run complete'):'Backend connected';
 }
 function pushEvent(agent,type,title,simple,extras={}){
- const sys=agent==='single'?'single':agent==='judge'?'judge':'multi';
+ const sys=tick.stage==='Traditional LLM'?'traditional':agent==='single'?'single':agent==='judge'?'judge':'multi';
  const state=({tool_called:'calling',tool_result:'receiving',tool_failed:'failed',planning:'analyzing',answer:'completed',message:'communicating',route:'communicating',run_complete:'completed'})[type]||'analyzing';
- const ev={id:'evt'+(++counter),t:tick.t||0,sys,agent,type,title,simple,concept:type.replaceAll('_',' '),set:{[agent]:state},...extras};
+ const ev={stage:tick.stage,stageCalls:tick.stageCalls,usage:{calls:tick.calls,tokens:tick.tokens,usd:tick.usd},id:'evt'+(++counter),t:tick.t||0,sys,agent,type,title,simple,concept:type.replaceAll('_',' '),set:{[agent]:state},...extras};
  S.run.events.push(ev);
  if(S.run.playing&&!Engine.timer)pump();
 }
@@ -1590,22 +1599,29 @@ function pump(){
  const r=S.run;
  if(!r.playing)return;
  if(r.i===r.events.length){
-   if(!busy){r.playing=false;r.done=true;UI.refresh()}
+   if(!busy){r.playing=false;r.done=true;UI.refresh();if(S.page==='live'&&finished?.triple)UI.go('quality')}
    return;
  }
  const e=r.events[r.i++];Engine.apply(e);UI.refresh(e);
  Engine.timer=setTimeout(pump,Math.max(150,1000/r.speed));
 }
 function ingest(d){
+ if(d.stage!==tick.stage){prior={};query=opts.query}
  tick=d;
- if(d.roles){
+ if(d.stage==='Traditional LLM'||d.stage==='Independent Judge'){
+   const judging=d.stage==='Independent Judge',a=judging?'judge':'plain',done=judging?d.msg.startsWith('Scoring pass ended'):d.msg.startsWith('Completed');
+   pushEvent(a,done?'answer':'planning',d.msg,judging?'The judge sees shuffled reviews and their evidence.':d.reviews.General||'One model response using only submitted context.',{set:judging?{anonA:'completed',anonB:'completed',anonC:'completed',judge:done?'completed':'analyzing'}:{provided:'completed',plain:done||d.reviews.General?'completed':'analyzing',direct:d.reviews.General?'completed':'waiting'}});
+   prior=d;return;
+ }
+ if(d.roles&&d.stage!=='Single Agent'){
   for(const [role,id] of Object.entries(agents)) {
-   if(d.roles.includes(role))S.run.active.add(id);
+   if(d.roles.includes(role)||d.stage==='Council'&&role==='General')S.run.active.add(id);
    else if(role!=='Evaluator')S.run.active.delete(id);
   }
  }
  let mapped=d.active?agents[d.active]:null;
- const main=S.mode==='single'?'single':'master';
+ const main=d.stage==='Single Agent'||S.mode==='single'?'single':'master';
+ if(main==='single'&&mapped==='lit')mapped='single';
  if(d.msg.startsWith('Countersearch ')||d.msg.startsWith('Search controller →'))query=d.msg.split(' • ').slice(1).join(' • ');
  if(d.msg.startsWith('Controller')){
   const to=['o_idea','o_doc','o_data'].filter((_,n)=>Object.values(flags())[n]);
@@ -1616,11 +1632,11 @@ function ingest(d){
  for(const [name,value] of Object.entries(d.tools)){
   if(prior.tools?.[name]===value)continue;
   const tool=toolIds[name];if(!tool)continue;
-  const agent=main==='single'?main:tool==='t_pdf'?'o_doc':tool==='t_pandas'||tool.startsWith('x_')?'o_data':d.rounds?'adv':'master';
-  const call=tool+'_'+(tool.startsWith('x_')?0:d.rounds);
+  const agent=main==='single'?main:tool==='t_pdf'?'o_doc':tool==='t_pandas'||tool==='t_stats'||tool.startsWith('x_')?'o_data':d.rounds?'adv':'master';
+  const call=(d.stage||'')+'_'+tool+'_'+(tool.startsWith('x_')?0:d.rounds);
   const info=d.checks[name]||value;
   if(value==='Running'||!prior.tools?.[name]){
-    const args=tool.startsWith('x_')||['t_pandas','t_pdf'].includes(tool)?{input:'Uploaded file'}:{query};
+    const args=tool.startsWith('x_')||['t_pandas','t_pdf','t_stats'].includes(tool)?{input:'Uploaded file'}:{query};
     pushEvent(agent,'tool_called',name+' requested',args.query||'Read the submitted file.',{call,tool,args,objective:SIM.tools[tool].plain});
   }
   if(value!=='Running'){
@@ -1658,10 +1674,10 @@ async function startRun(){
  if(!Object.values(flags()).some(Boolean))return toast('Add a question, PDF or dataset first.');
  if(i.papers.length>4)return toast('Choose up to four PDF files.');
  if(!opts.consent)return toast('Review the sharing notice and check the consent box.');
- if(i.providers.length&&!opts.query.trim()&&(!i.agentSearch||S.mode==='tools'))return toast('Enter public search terms, enable agent queries in Advanced settings for model reviews, or deselect all indexes.');
+ if(S.mode!=='plain'&&i.providers.length&&!opts.query.trim()&&(!i.agentSearch||S.mode==='tools'))return toast('Enter public search terms, enable agent queries in Advanced settings for model reviews, or deselect all indexes.');
  if(S.mode==='tools'&&!i.providers.length&&!i.dataset&&!i.papers.length)return toast('Tools only needs files or a search.');
  const body=new FormData();
- body.append('settings',JSON.stringify({...opts,mode:S.mode,providers:i.providers,text:i.text,depth:i.depth,follow:i.agentSearch,judge:i.judge}));
+ body.append('settings',JSON.stringify({...opts,mode:S.mode==='compare'?'all':S.mode,providers:i.providers,text:i.text,depth:i.depth,follow:i.agentSearch,judge:i.judge}));
  i.papers.forEach(x=>body.append('pdf',x.file));if(i.dataset)body.append('dataset',i.dataset.file);
  closeReader();runPapers=[...i.papers];Quality.index=0;Quality.style=0;S.vote.choice=null;
  for(const [k,p] of pdfLib)if(typeof k==='string'){p.cache?.forEach(url=>URL.revokeObjectURL(url));pdfLib.delete(k)}
@@ -1686,7 +1702,7 @@ async function startRun(){
       downloads=Object.entries(d.downloads).map(([name,v])=>({name,url:URL.createObjectURL(new Blob([Uint8Array.from(atob(v),c=>c.charCodeAt(0))],{type:name.endsWith('.pdf')?'application/pdf':'application/octet-stream'}))}));
       for(const d of downloads)if(d.name.endsWith('.pdf'))addPDF(d.name,d.name,await (await fetch(d.url)).blob(),d.url);
       syncPDF();
-      pushEvent(S.mode==='single'?'single':'master','run_complete',finished.partial?'Partial report available':'Report ready','Open Research outputs for final answers or Report for PDF downloads.');
+      pushEvent(tick.stage==='Independent Judge'?'judge':S.mode==='plain'?'direct':S.mode==='single'?'single':'master','run_complete',finished.partial?'Partial report available':'Report ready','Open Research outputs for final answers or Report for PDF downloads.');
     }
    }
    if(!finished)throw Error('Stream ended early. Check the runtime.');
@@ -1817,13 +1833,13 @@ function answer(k,label){
 function pairbars(x,y,max=5){
  return [x,y].map((v,j)=>'<div class="pair"><span>'+(j?'Council':'Single agent')+'</span><div><i style="width:'+100*v/max+'%;background:var(--'+(j?'multi':'single')+')"></i></div><b>'+Number(v.toFixed(4))+'</b></div>').join('')
 }
-function radar(rows){
+function radar(rows,triple=false){
  if(rows.length<3)return 'At least three scored dimensions are needed.';
  const pt=(i,r)=>[260+r*Math.sin(2*Math.PI*i/rows.length),196-r*Math.cos(2*Math.PI*i/rows.length)];
  const points=fn=>rows.map((_,i)=>pt(i,fn(i)).join(',')).join(' ');
  return '<svg viewBox="0 0 520 393" style="width:100%">'+[1,2,3,4,5].map(j=>'<polygon points="'+points(()=>j*29)+'" stroke="var(--line2)" fill="none"/>').join('')+
- ['single','multi'].map((k,j)=>'<polygon points="'+points(i=>rows[i][1][j]*29)+'" fill="var(--'+k+')" fill-opacity=".14" stroke="var(--'+k+')" stroke-width="3"/>').join('')+
- rows.map(([k,v],i)=>{const [x,y]=pt(i,176);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="var(--ink)" font-size="14" style="cursor:pointer" data-ins="'+i+'">'+esc(k)+'<tspan x="'+x+'" dy="16">'+v.join(' / ')+'</tspan></text>'}).join('')+'</svg><p><b style="color:var(--single)">Single</b> / <b style="color:var(--multi)">Council</b> · Select a dimension for details</p>';
+ (triple?colors10:['single','multi']).map((k,j)=>'<polygon points="'+points(i=>rows[i][1][j]*(triple?14.5:29))+'" fill="var(--'+k+')" fill-opacity=".14" stroke="var(--'+k+')" stroke-width="3"/>').join('')+
+ rows.map(([k,v],i)=>{const [x,y]=pt(i,176);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="var(--ink)" font-size="14" style="cursor:pointer" data-ins="'+i+'">'+esc(k)+'<tspan x="'+x+'" dy="16">'+v.join(' / ')+'</tspan></text>'}).join('')+'</svg><p>'+(triple?'<b style="color:var(--report)">Traditional</b> / ':'')+'<b style="color:var(--single)">Single</b> / <b style="color:var(--multi)">Council</b> · Select a dimension for details</p>';
 }
 function compareIntro(f){
  const d=f.digest;
@@ -1834,7 +1850,7 @@ const leadPair=x=>Number(!!(x.General.quote&&x.Chair.quote))*100+10*Math.abs((x.
 function pairSheet(f){
  const arr=[...f.contrasts||[]].sort((a,b)=>leadPair(b)-leadPair(a));
  const prompt='<details class="adv"><summary>Research question</summary><p style="padding:12px">'+esc(f.task)+'</p></details>';
- if(!arr.length)return card('No paired excerpts were returned. '+esc(f.events.find(x=>x.includes('evaluation skipped'))||'For a judged comparison, choose Compare Both, enable the judge and use Deep.'))+
+ if(!arr.length)return card('No paired excerpts were returned. '+esc(f.events.find(x=>x.includes('evaluation skipped'))||'For a judged comparison, choose Compare All Three, enable the judge and use Deep.'))+
  '<div class="dual">'+answer('General','Single agent')+answer('Chair','Council')+'</div>'+answer('Evaluator','Judge');
  const excerpt=(x,i)=>'<div class="ex"><small>'+(i?'Council':'Single agent')+'</small>'+(x.quote?'“'+esc(x.quote)+'”':x.depth===0?'<em>Judge marked this absent.</em>':'<em>No exact excerpt verified.</em>')+'</div>';
  const one=(r,i)=>'<article class="proof"><div class="proofTopic"><span>'+String(i+1).padStart(2,'0')+'</span> '+esc(r.topic)+'</div><div class="proofGrid">'+excerpt(r.General,0)+excerpt(r.Chair,1)+'<div class="ex"><small>AI judge</small>'+esc(r.explanation)+'</div></div></article>';
@@ -1860,17 +1876,19 @@ const modesQ=['Answer pairs','Presentation','Detailed charts'];
 const resultCSS='<style>.v7grid,.v7stats,.v7hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}.v7stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.v7hero{background:linear-gradient(110deg,var(--single-soft),var(--surface),var(--multi-soft));grid-template-columns:1fr 1.6fr 1fr;align-items:center;text-align:center;padding:18px;border-radius:18px}.v7hero svg{max-height:138px;width:100%}.v7hero h2{font-size:25px;letter-spacing:-.6px}.v7box{background:var(--surface);border:1px solid var(--line2);padding:17px;border-radius:15px;overflow-wrap:anywhere;color:var(--ink);text-align:left}.v7box h3{margin:0 0 12px}.v7box svg{max-height:365px;width:100%}.v7tabs{display:flex;gap:5px;flex-wrap:wrap;margin:15px 0}.v7tabs .sel{color:white;background:#674ad9}.v7bar{display:block;height:8px;border-radius:5px;margin:5px 0}.v7stats strong{display:block;font-size:22px;margin-top:8px}.v7box [data-ins],button.v7box{cursor:pointer}.v7box button:hover,button.v7box:hover{background:var(--multi-soft)}.v7event{border-left:2px solid var(--multi);padding:7px 13px;line-height:1.5}.v7event b{color:var(--multi)}@media(max-width:800px){.v7grid{grid-template-columns:1fr}.v7hero{grid-template-columns:1fr 1fr}.v7hero section{grid-area:2/1/3/3}}</style>';
 const vbox=(s,b)=>'<div class="v7box"><h3>'+s+'</h3>'+b+'</div>',vgrid=(a,b)=>'<div class="v7grid">'+a+b+'</div>';
 const vbar=(n,m,j)=>'<i class="v7bar" style="background:var(--'+(j?'multi':'single')+');width:'+100*n/(m||1)+'%"></i>';
-function vGauge(n,j){
- const color='var(--'+(j?'multi':'single')+')';
- return `<div><svg viewBox="0 0 160 150"><circle cx="80" cy="75" r="61" stroke="var(--line2)" stroke-width="12" fill="none"/><circle cx="80" cy="75" r="61" fill="none" stroke="${color}" stroke-width="12" pathLength="100" stroke-dasharray="${n} 100" transform="rotate(-90 80 75)"/><text x="80" y="82" text-anchor="middle" font-size="34" font-weight="700" fill="${color}">${n}</text><text x="80" y="103" text-anchor="middle" fill="var(--ink)" font-size="12">of 100</text></svg><b style="color:${color}">${j?'Council':'Single agent'}</b></div>`
+function vGauge(n,j,triple=false){
+ const color='var(--'+(triple?colors10[j]:j?'multi':'single')+')';
+ return `<div><svg viewBox="0 0 160 150"><circle cx="80" cy="75" r="61" stroke="var(--line2)" stroke-width="12" fill="none"/><circle cx="80" cy="75" r="61" fill="none" stroke="${color}" stroke-width="12" pathLength="100" stroke-dasharray="${n} 100" transform="rotate(-90 80 75)"/><text x="80" y="82" text-anchor="middle" font-size="34" font-weight="700" fill="${color}">${n}</text><text x="80" y="103" text-anchor="middle" fill="var(--ink)" font-size="12">of 100</text></svg><b style="color:${color}">${triple?labels10[j]:j?'Council':'Single agent'}</b></div>`
 }
 function vHero(f){
+ if(f.triple)return hero10(f);if(f.direct)return "";
  if(!f.totals&&f.inconclusive)return card(esc(f.inconclusive));
  if(!f.totals)return card(esc(f.digest.title)+' · '+esc(f.events.find(e=>e.includes('evaluation skipped'))||'No paired ratings available.'));
  const lead=f.digest.order.find(d=>d.effect);
  return '<div class="v7hero">'+vGauge(f.totals[0],0)+'<section><div class="k">AI judge · '+f.digest.order.length+' of 8 criteria</div><h2>'+esc(f.digest.title)+'</h2><p>'+esc(lead?(f.reasons[lead.key]||lead.key):'Equal weighted ratings on the available criteria.')+'</p><small>'+esc(f.judge_map)+' · One run</small></section>'+vGauge(f.totals[1],1)+'</div>';
 }
 function vUsage(f){
+ if(f.triple||f.direct)return usage10(f);
  const a=f.full_usage?.Single||f.usage?.Single,b=f.full_usage?.Council||f.usage?.Council;
  if(!a||!b)return '';
  let s='';
@@ -1885,10 +1903,11 @@ function researchMeta(a){
  return '<h3>'+esc(m.title)+'</h3><div class="k">'+esc(m.recommendation)+'</div>'
 }
 function metricTable(a){
+ if(finished?.reviews.Traditional===a)return '';
  const samples=finished?.evidence?.PILOT||[];
  const pilot=samples.length?'<div class="v7box"><b>Reported F1 · unverified</b> '+sourceLink('PILOT')+samples.map(v=>'<p>'+esc(v.label)+' · '+esc(v.before)+' → '+esc(v.after)+' <b>'+(v.delta>0?'+':'')+esc(v.delta)+'</b></p>').join('')+'</div>':'';
  if(!a.metrics)return pilot;
- return pilot+'<div class="v7box"><b>Computed performance</b> '+sourceLink('STAT1')+Object.entries(a.metrics).map(([name,v])=>'<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>'+esc(name)+'</span><b>'+(v==null?'Undefined':esc(v)+'%')+'</b></div>').join('')+'</div>';
+ return pilot+'<div class="v7box"><b>Computed performance</b> '+sourceLink(finished?.triple?(a===finished.reviews.General?'2-STAT1':'3-STAT1'):'STAT1')+Object.entries(a.metrics).map(([name,v])=>'<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>'+esc(name)+'</span><b>'+(v==null?'Undefined':esc(v)+'%')+'</b></div>').join('')+'</div>';
 }
 function studies(a){
  return (a.meta?.studies||[]).map(v=>{const p=finished.papers.find(x=>x.id===v.source);return '<div class="v7event">'+sourceLink(v.source)+' <b>'+esc(p?.year)+' '+esc(p?.title)+'</b><p>'+esc(v.comparison)+'</p></div>'}).join('')
@@ -1925,12 +1944,12 @@ function researchItem(x){
 }
 const Outputs={tab:'Both',render(){
  if(pending('outputs'))return;
- const el=$('#pg-outputs'),f=finished,keys=['General','Chair'].filter(k=>f.reviews[k]);
+ const el=$('#pg-outputs'),f=finished,keys=['Traditional','General','Chair'].filter(k=>f.reviews[k]);
  if(!keys.length){el.innerHTML=wrap('Research outputs',card('No final review was generated. Choose a model review or inspect the investigation log.'));return}
- const names={General:'Single Agent',Chair:'Council',Both:'Side by side'};
+ const names={Traditional:'Traditional LLM',General:'Single Agent',Chair:'Council',Both:'Compare'};
  const visible=keys.includes(this.tab)?[this.tab]:keys;
- const tabs=keys.length===2?[...keys,'Both']:keys;
- const grid=fn=>'<div class="'+(visible.length===2?'v7grid':'')+'">'+visible.map((k,i)=>'<div class="v7box" style="border-top:3px solid var(--'+(k==='Chair'?'multi':'single')+')"><div class="k" style="margin-bottom:9px">'+names[k]+'</div>'+fn(f.reviews[k],k,i)+'</div>').join('')+'</div>';
+ const tabs=keys.length>1?[...keys,'Both']:keys;
+ const grid=fn=>'<div class="'+(visible.length===3?'triGrid':visible.length===2?'v7grid':'')+'">'+visible.map((k,i)=>'<div class="v7box" style="border-top:3px solid var(--'+(k==='Chair'?'multi':'single')+')"><div class="k" style="margin-bottom:9px">'+names[k]+'</div>'+fn(f.reviews[k],k,i)+'</div>').join('')+'</div>';
  let h=resultCSS+'<div class="v7tabs">'+tabs.map(k=>'<button class="btn '+(this.tab===k||tabs.length===1?'sel':'')+'" data-output="'+k+'">'+names[k]+'</button>').join('')+'</div>';
  h+='<details class="adv"><summary>Research question</summary>'+esc(f.task)+'</details><h2 class="h2">Executive summary</h2>'+grid((a,k)=>researchMeta(a)+'<p class="small muted">'+esc(f.audits?.[k]?.status||"Unchecked")+'</p><p style="line-height:1.65;margin-bottom:14px">'+esc(a.summary)+'</p>'+pdfButton(names[k]+'.pdf','Read PDF')+'<details class="adv"><summary>Quality audit · '+esc(f.audits?.[k]?.status)+'</summary>'+[...(f.audits?.[k]?.corrections||[]),...(f.audits?.[k]?.remaining||[])].map(c=>'<p>'+esc(c)+'</p>').join('')+'</details>');
  const sections=[...new Set(visible.flatMap(k=>f.reviews[k].findings.map(x=>x.section)))];
@@ -1942,8 +1961,10 @@ const Outputs={tab:'Both',render(){
 
 const Quality={index:0,style:0,render(){
  if(pending('quality'))return;
+ if(finished.triple)return quality10();
+ if(finished.direct){$('#pg-quality').innerHTML=wrap('Quality verdict',card('One direct answer. Choose Compare All Three for blind scoring.'));return}
  const f=finished,rows=Object.entries(f.scores||{}),a=f.comparison,parts=f.contrasts||[],q=this.index;
- const scored=!!f.totals,missing='No paired scores. Check the judge setting and cost target in Compare Both. '+esc(f.events.filter(x=>x.includes('evaluation skipped')).join(' '));
+ const scored=!!f.totals,missing='No paired scores. Check the judge setting and cost target in Compare All Three. '+esc(f.events.filter(x=>x.includes('evaluation skipped')).join(' '));
  const insight=[],pick=(heading,body,html)=>{const id=insight.push('<h3>'+esc(heading)+'</h3>'+body)-1;return '<button class="pick" data-ins="'+id+'">'+html+'</button>'};
  const note=(s)=>'<p class="small muted">'+esc(s)+'</p>';
  rows.forEach(([k,v])=>insight.push('<h3>'+esc(labels[k])+'</h3><p>'+esc(f.reasons[k]||'No explanation returned.')+'</p>'+pairbars(...v)+note('Weight '+f.weights[k]+'%')));
@@ -2018,7 +2039,7 @@ const Quality={index:0,style:0,render(){
  $$('[data-ins]',el).forEach(b=>b.onclick=()=>{const out=$('#inspectResult');out.innerHTML=insight[b.dataset.ins]+note(f.judge_map||'')+paperButtons();out.hidden=false;out.scrollIntoView({block:'nearest'})});
 }};
 const Blind={render(){
- if(pending('blind'))return;
+ if(pending('blind'))return;if(finished.triple)return blind10();
  const el=$('#pg-blind'),f=finished;
  if(!f.reviews.Chair||!f.reviews.General){el.innerHTML=wrap('Blind review',card('Two completed answers are required.'));return}
  if(!audience)audience={order:crypto.getRandomValues(new Uint8Array(1))[0]%2?['Chair','General']:['General','Chair']};
@@ -2033,7 +2054,7 @@ const Report={render(){
  if(pending('report'))return;
  const f=finished;
  $('#pg-report').innerHTML=wrap('Investigation report',resultCSS+vHero(f)+card('<h2 class="h2">'+esc(f.mode)+' · '+esc(f.depth)+'</h2><p>'+esc(f.task)+'</p>'+esc(f.access)+paperButtons())+
- '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({'Single Agent':'Independent final analysis · '+({Quick:6,Standard:8,Deep:10})[f.depth]+' pages',Council:'Consolidated final analysis · '+({Quick:6,Standard:8,Deep:10})[f.depth]+' pages',Executive:'One-page verdict',Scientific:'Visual comparison · up to five pages',Technical:'Run summary and activity · up to two pages'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
+ '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({'Traditional LLM':'Direct response · '+({Quick:6,Standard:8,Deep:10})[f.depth]+' pages','Single Agent':'Independent final analysis · '+({Quick:6,Standard:8,Deep:10})[f.depth]+' pages',Council:'Consolidated final analysis · '+({Quick:6,Standard:8,Deep:10})[f.depth]+' pages',Executive:'One-page verdict',Scientific:'Visual comparison · up to five pages',Technical:'Run summary and activity · up to two pages'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
  downloads.filter(d=>!d.name.endsWith('.pdf')).map(d=>'<a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">'+esc(d.name)+'</a>').join(' ')+
  Object.entries(f.checks).map(([k,v])=>card('<b>'+esc(k)+'</b> · '+esc(v))).join('') +'<details class="adv"><summary>Read the complete reviews</summary>'+Object.keys(f.reviews).map(k=>answer(k,k==='Evaluator'?k+' · '+f.judge_map:k)).join('')+'</details>'+
  card('<h2>Evidence register</h2>'+f.papers.map(p=>'<p>'+esc(p.id+' · '+p.source+' · '+p.title)+' '+(/^https?:\/\//i.test(p.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(p.url)+'">Open source ↗</a>':'')+'</p>').join('')+Object.entries(f.evidence).map(([key,value])=>'<details id="ref-'+esc(key)+'"><summary>'+esc(key)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(value,null,2))+'</pre></details>').join('')));
@@ -2104,6 +2125,123 @@ function init(){
   });
   UI.go(st && st.page ? st.page : 'workspace');
 }
+const labels10=['Traditional LLM','Single Agent','Council','Independent Judge'],colors10=['report','single','multi','judge'],keys10=['Traditional','General','Chair'];
+function depthValue(d,k,v){
+ if(S.mode==='plain'&&k==='budget')return {quick:.05,standard:.25,deep:.50}[d];
+ if(S.mode==='plain'&&k!=='label')return k==='calls'?1:0;
+ if(S.mode==='tools'&&['calls','budget','rounds'].includes(k))return 0;
+ if(S.mode!=='compare')return v;
+ return k==='budget'?{quick:.05,standard:.25,deep:.50}[d]:k==='calls'&&d==='quick'?10:v
+}
+Object.assign(SIM.agents,{
+ provided:{...SIM.agents.in_idea,name:'Submitted context',short:'Inputs',plain:'Question, extracted text and dataset profile.'},
+ plain:{...SIM.agents.single,name:'Traditional LLM',short:'Traditional LLM',plain:'One response to submitted context.',resp:['Read the supplied context','Write one review'],code:'response = model.generate_content(prompt)'},
+ direct:{...SIM.agents.final_s,name:'Traditional answer',short:'Direct answer',plain:'One response without external search.'}
+});
+SIM.graphs.traditional={vb:[0,0,840,470],nodes:{provided:{x:106,y:235,w:154,h:52,type:'input'},plain:{x:409,y:235,w:212,h:56,type:'single'},direct:{x:730,y:235,w:186,h:52,type:'final_s'}},edges:[['provided','plain','h'],['plain','direct','h']],toolRows:[]};
+const jury=SIM.graphs.jury={vb:[0,0,840,470],nodes:{judge:{x:573,y:235,w:192,h:60,type:'judge'}},edges:[],toolRows:[]};
+for(const [i,k] of [...'ABC'].entries()){
+ SIM.agents['anon'+k]={...SIM.agents.final,name:'Anonymous answer '+k,short:'Answer '+k,plain:'Review and supporting evidence.'};
+ jury.nodes['anon'+k]={x:187,y:105+i*130,w:168,h:52,type:'final'};
+ jury.edges.push(['anon'+k,'judge','h'])
+}
+for(const g of Object.values(SIM.graphs))for(const [k,n] of Object.entries(g.nodes)){
+ if(k.startsWith('o_')){n.w=177;n.x=376}
+ if(k.startsWith('in_')){n.w=136;n.x=77}
+ if(k==='master'){n.x=215;n.w=126}
+ if(k==='final'){n.x=1180;n.w=198;g.vb[2]=1300}
+ if(k==='final_s'){n.w=184;n.x=554}
+}
+SIM.graphs.single.toolRows[0].ids.unshift('t_ax');
+SIM.graphs.single.toolRows[0].x0=50;
+SIM.graphs.single.toolRows.push({x0:125,y:117,ids:extra.map(x=>x.id)});
+const origPaint=NetView.prototype.paint;
+NetView.prototype.paint=function(){
+ origPaint.call(this);
+ if(this.g)$$('.nd text',this.svg).forEach(el=>{
+   const width=+el.closest('.nd').querySelector('.bx').getAttribute('width')-Number(el.getAttribute('x'))-10;
+   el.style.fontSize='';const w=el.getComputedTextLength();
+   if(w>width)el.style.fontSize=(parseFloat(getComputedStyle(el).fontSize)*width/w)+'px'
+ })
+};
+function stageGraph(){
+ return S.mode==='compare'?['traditional','single','council','jury'][Math.max(0,labels10.indexOf(S.last?.stage))]:S.mode==='plain'?'traditional':S.mode==='single'?'single':'council'
+}
+function stageTabs(){
+ const el=$('#modeSeg'),r=S.run;
+ el.hidden=S.mode!=='compare';if(el.hidden)return;
+ el.innerHTML=labels10.slice(0,S.inputs.judge?4:3).map((label,i)=>{
+   const at=r.events.findIndex(e=>e.stage===label),seen=r.events.slice(0,r.i).filter(e=>e.stage===label);
+   const active=S.last?.stage===label,done=seen.length&&(!active||r.done);
+   return '<button data-phase="'+at+'" class="'+(active?'on':'')+'" '+(at<0?'disabled':'')+'>'+(done?'✓ ':active?'● ':i+1+' ')+label+' · '+(seen.length?seen.at(-1).stageCalls+(seen.at(-1).stageCalls===1?' call':' calls'):at<0?'Waiting':'Ready')+'</button>'
+ }).join('');
+ $$('[data-phase]',el).forEach(b=>b.onclick=()=>{Engine.pause();Engine.seekIndex(+b.dataset.phase)})
+}
+function bars10(vals,max){
+ return vals.map((v,i)=>'<div class="triplet"><span>'+labels10[i]+'</span><i style="width:'+100*v/max+'%;background:var(--'+colors10[i]+')"></i><b>'+v+'</b></div>').join('')
+}
+function hero10(f){
+ const t=f.triple;
+ return card('<div class="k">Blind evaluation · '+t.passes.length+' usable passes · '+Object.keys(t.scores).length+' shared criteria</div><h2>'+esc(t.winner)+'</h2>'+
+ (t.totals?'<div class="triGrid gauges">'+t.totals.map((v,i)=>vGauge(v,i,true)).join('')+'</div>':f.judge_requested?'Insufficient comparable ratings. Review the activity log.':'Judge disabled. No scores assigned.')+
+ '<p>One task and one model. Tools, prompts and budgets differ. Scores reflect these reports only.</p>')
+}
+function usage10(f){
+ const rows=Object.entries(f.usage);
+ return card('<h3>Estimated cost by stage</h3>'+rows.map(([name,u],i)=>'<p><b>'+esc(name)+'</b> · '+u.calls+' calls · '+(u.tokens||'—')+' tokens · '+u.seconds+' s · $'+u.usd.toFixed(6)+'</p><div style="height:8px;border-radius:5px;background:var(--'+colors10[i]+');width:'+100*u.usd/Math.max(.00000001,...rows.map(([,v])=>v.usd))+'%"></div>').join('')+'<p>Includes planning, tool decisions, audits and revisions where used. Judge shown separately.</p>')
+}
+function quality10(){
+ const f=finished,t=f.triple,q=Quality.index,el=$('#pg-quality'),rows=Object.entries(t.scores);
+ const tabs=['Overview','Capabilities','Coverage','Discoveries','Evidence','Contributions','Answer comparison','Efficiency'];
+ const sections=keys10.map(k=>f.reviews[k]?.findings||[]);
+ const groups=[...new Set(sections.flat().map(x=>x.section))];
+ const grid=fn=>'<div class="triGrid">'+keys10.map((k,i)=>vbox(labels10[i],fn(f.reviews[k],i,k))).join('')+'</div>';
+ const show=x=>x?'<p>'+esc(x.observation)+'</p><p>'+esc(x.action)+'</p>'+x.sources.map(sourceLink).join(' '):'Unavailable';
+ let h=resultCSS+'<div class="v7tabs">'+tabs.map((x,i)=>'<button class="btn '+(q===i?'sel':'')+'" data-q10="'+i+'">'+x+'</button>').join('')+'</div>';
+ if(q===0){
+   h+=hero10(f)+pdfButton('Executive.pdf','One-page brief')+' '+pdfButton('Scientific.pdf','Read comparison');
+   if(t.totals){
+    const delta=i=>{const n=t.totals[i]-t.totals[i-1];return (n>0?'+':'')+n.toFixed(1)+' points'};
+    h+=vgrid(vbox('Single vs Traditional',delta(1)),vbox('Council vs Single',delta(2)))
+   }
+   h+=grid((a,i,k)=>esc(f.audits[k]?.status||'Unavailable')+'<p>'+esc(a?.meta?.recommendation||'')+'</p>'+pdfButton(labels10[i]+'.pdf','Open report'))
+ }
+ if(q===1){
+   h+=card(radar(rows,true))+'<p>0 missing or contradicted · 5 adequate with gaps · 10 fully supported. Totals require six shared criteria including correctness and grounding.</p>';
+   h+=Object.entries(t.weights).map(([k,w])=>card('<h3 id="dim'+rows.findIndex(x=>x[0]===k)+'">'+k+' · '+w+'%</h3>'+(t.scores[k]?bars10(t.scores[k],10):'No comparable rating')+t.passes.map((p,i)=>p.rows[k]?'<p>Pass '+(i+1)+' · '+p.rows[k].values.map(v=>v<0?'—':v).join(' / ')+' · '+esc(p.rows[k].reason)+'</p>':'').join(''))).join('')
+ }
+ if(q===2)h+=card('<h3>Section coverage</h3><p>Presence and attached source IDs only. Support still requires checking.</p><div class="triHeat"><b>Section</b><b>Traditional</b><b>Single</b><b>Council</b>'+groups.map(g=>'<b>'+esc(g)+'</b>'+sections.map(list=>{
+   const x=list.find(v=>v.section===g),ok=x&&!/withheld|no external study excerpts/i.test(x.observation);
+   return '<span style="background:var(--'+(ok?x.sources.length?'single-soft':'report-soft':'chip')+')">'+(ok?x.sources.length+' IDs':'Gap')+'</span>'}).join('')).join('')+'</div>');
+ if(q===3){
+   const parts=t.passes.flatMap(p=>p.quotes);
+   h+=card('Verbatim excerpts checked against report text. Scientific claims still require verification.');
+   h+=parts.length?parts.map(x=>'<h3>'+esc(x.topic)+'</h3>'+grid((a,i)=>esc(x.quotes[i]||'No verified passage'))).join(''):card('No verified contrasts returned.')
+ }
+ if(q===4)h+=grid((a,i)=>{const ids=[...new Set(sections[i].flatMap(x=>x.sources))];return '<b>'+ids.length+' distinct cited IDs</b>'+ids.map(id=>'<p>'+sourceLink(id)+' '+esc(f.papers.find(p=>p.id===id)?.title||'')+'</p>').join('')});
+ if(q===5)h+=grid((a,i)=>show(sections[i].find(x=>/contribution/i.test(x.section))))+card('Council handoffs')+Object.entries(f.contributions||{}).map(([name,v])=>card(esc(name)+' · '+v.accepted+' accepted · '+v.rejected+' rejected')).join('');
+ if(q===6)h+=groups.map(g=>'<h3>'+esc(g)+'</h3>'+grid((a,i)=>show(sections[i].find(x=>x.section===g)))).join('');
+ if(q===7)h+=(t.totals?card('<h3>Quality / 100</h3>'+bars10(t.totals,100)):'')+usage10(f)+pdfButton('Technical.pdf','Read ledger');
+ el.innerHTML=wrap('Quality verdict',h);
+ $$('[data-q10]',el).forEach(b=>b.onclick=()=>{Quality.index=+b.dataset.q10;quality10()});
+ $$('[data-ins]',el).forEach(b=>b.onclick=()=>$('#dim'+b.dataset.ins)?.scrollIntoView({block:'center'}))
+}
+function blind10(){
+ const el=$('#pg-blind');
+ if(keys10.some(k=>!finished.reviews[k])){el.innerHTML=wrap('Blind review',card('Three complete answers required.'));return}
+ if(!audience){
+  const order=keys10.slice();
+  for(let i=2;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[order[i],order[j]]=[order[j],order[i]]}
+  audience={order,idx:0}
+ }
+ const {order,idx,vote}=audience,a=finished.reviews[order[idx]];
+ el.innerHTML=wrap('Blind review',resultCSS+'<div class="v7tabs">'+order.map((k,i)=>'<button class="btn '+(i===idx?'sel':'')+'" data-read="'+i+'">Answer '+'ABC'[i]+'</button>').join('')+'</div>'+card(esc(a.summary)+a.findings.map(x=>'<h3>'+esc(x.section)+'</h3><p>'+esc(x.observation)+'</p>'+esc(x.action)).join(''))+
+ card(vote?'Your vote · '+esc(vote)+'<p>'+order.map((k,i)=>'ABC'[i]+' = '+labels10[keys10.indexOf(k)]).join(' · ')+'</p><button class="btn" id="again">Reset vote</button>':'Which is more useful? '+['A','B','C','Tie','Insufficient evidence'].map(k=>'<button class="btn" data-vote="'+k+'">'+k+'</button>').join(' ')));
+ $$('[data-read]',el).forEach(b=>b.onclick=()=>{audience.idx=+b.dataset.read;blind10()});
+ $$('[data-vote]',el).forEach(b=>b.onclick=()=>{S.vote.choice=audience.vote=b.dataset.vote;blind10();UI.chrome()});
+ if(vote)$('#again').onclick=()=>{audience=null;S.vote.choice=null;blind10();UI.chrome()}
+}
+
 init();
 </script>
 </body>

@@ -1,9 +1,15 @@
 # ResearchCouncil AI
-[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-research-v9-1/Studio.ipynb) · [Studio guide](STUDIO.md)
+[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-research-v10/Studio.ipynb) · [Studio guide](STUDIO.md)
+
+## Studio V10
+
+**Compare All Three** runs Traditional LLM, Single Agent and Multi-Agent Council in sequence on the original Live investigation canvas. Select a stage to pause and revisit its activity. Resume to continue. The optional independent judge evaluates shuffled reports before Quality verdict opens.
+
+The direct response uses one model call. Each agentic run has a separate search, tool history and evidence store. Choose **Both systems** for comparable tool permissions. A higher score on one task does not establish that one architecture is generally better.
 
 ## Studio final reports
 
-Run **Studio.ipynb** in a fresh Colab runtime. Enable notebook access to the **GEMINI_API_KEY** secret for model reviews. Choose **Compare Both** to generate **Single Agent.pdf** and **Council.pdf** together. Each uses the same layout and large 18-point page numbers showing the current page and total.
+Run **Studio.ipynb** in a fresh Colab runtime. Enable notebook access to the **GEMINI_API_KEY** secret for model reviews. Choose **Compare All Three** to generate **Traditional LLM.pdf**, **Single Agent.pdf** and **Council.pdf** together. Each uses the same layout and large 18-point page numbers showing the current page and total.
 
 | Research depth | Pages per final report |
 |---|---:|
@@ -11,7 +17,7 @@ Run **Studio.ipynb** in a fresh Colab runtime. Enable notebook access to the **G
 | Standard | 8 |
 | Deep | 10 |
 
-Open **Research outputs** to read the PDFs in the viewer or download them. Each starts with an assessment, covers eight research topics with next steps and available charts, and ends with evidence and audit notes. Long sections may be condensed for print. The complete text remains in Research outputs. PDF layout adds no model calls. The separate Executive, Scientific and Technical summaries keep their existing lengths.
+Open **Research outputs** to read the PDFs in the viewer or download them. Each starts with an assessment, covers eight research topics with next steps and available charts, and ends with evidence and audit notes. Long sections may be condensed for print. The complete text remains in Research outputs. PDF layout adds no model calls. The separate Executive, Scientific and Technical summaries use one, three and up to two pages in comparison mode.
 
 Select public indexes and supply search terms for literature discovery. See the [Studio guide](STUDIO.md) for permissions, depth budgets and limitations. Tools only skips model-authored reports.
 

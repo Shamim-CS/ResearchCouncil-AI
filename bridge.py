@@ -22,6 +22,10 @@ def line(**data):
 def stream(settings, pdfs, dataset, **deps):
     start=time.monotonic()
     try:
+        if settings['mode'] in ('all','plain'):
+            import trio_review
+            yield from trio_review.stream(settings,pdfs,dataset,**deps)
+            return
         runs=studio.investigate(settings['text'],pdfs,dataset,settings['query'],settings['providers'],
              MODES[settings['mode']],settings['model'],settings['follow'],
              depth=settings['depth'].capitalize(),advanced=settings['judge'],scope=settings['scope'],

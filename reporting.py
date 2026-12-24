@@ -325,7 +325,7 @@ def final_pdf(r,key,path):
     from reportlab.pdfgen.canvas import Canvas
     from reportlab.lib.utils import simpleSplit
     c=Canvas(str(path),pagesize=(612,792))
-    title='Single Agent' if key=='General' else 'Council'
+    title='Traditional LLM' if r.get('direct') else 'Single Agent' if key=='General' else 'Council'
     accent=TEAL if key=='General' else '#5346CA'
     ink='#182740'
     muted='#50627A'
