@@ -674,9 +674,9 @@ const SIM = {};
 SIM.problem = 'I propose developing an explainable machine learning framework for predicting unplanned hospital readmission within 30 days among patients with diabetes. The framework will integrate demographic information, laboratory results, medication history, previous hospital admissions and clinical characteristics. It will incorporate uncertainty estimation, subgroup fairness assessment and personalized explanations.';
 /* ---- depth presets (from the specification) ---- */
 SIM.depth = {
-  quick:{label:'Quick',papers:5,calls:5,rounds:0,budget:0.03},
-  standard:{label:'Standard',papers:15,calls:15,rounds:1,budget:0.12},
-  deep:{label:'Deep',papers:30,calls:25,rounds:2,budget:0.30}
+  quick:{label:'Quick',papers:5,calls:7,rounds:0,budget:0.03},
+  standard:{label:'Standard',papers:20,calls:25,rounds:2,budget:0.20},
+  deep:{label:'Deep',papers:40,calls:45,rounds:3,budget:0.40}
 };
 SIM.models = [['gemini-pro','Gemini Pro','Most capable reasoning'],['gemini-flash','Gemini Flash','Balanced speed and cost'],['gemini-flash-lite','Gemini Flash-Lite','Lowest cost']];
 SIM.providers = ['PubMed','Semantic Scholar','OpenAlex','Crossref','arXiv'];
@@ -1206,12 +1206,12 @@ const Workspace = {
   <div class="between wr"><b>Public literature search</b><button id="sample" class="btn sm">Try a dataset · no key</button></div>
   <input class="select" id="query" maxlength="180" style="width:100%;margin:10px 0" placeholder="Public search terms for selected indexes" value="${esc(opts.query)}">
   <div id="providers" class="togs"></div>
-  <p class="small muted">Choose one or more indexes to search. With agent queries enabled, generated phrases based on your inputs go to selected indexes. Leave indexes off to disable public search.</p>
-  <label>Custom dataset checks <select id="scope" class="select">${['Council only','Both systems','Off'].map(k=>`<option ${k===opts.scope?'selected':''}>${k}</option>`).join('')}</select></label>
+  <p class="small muted">Select indexes for public literature. With none selected, external novelty remains unverified. With agent queries enabled, generated phrases based on your inputs go to selected indexes. Leave indexes off to disable public search.</p>
+  <label>Custom tools and dataset checks <select id="scope" class="select">${['Council only','Both systems','Off'].map(k=>`<option ${k===opts.scope?'selected':''}>${k}</option>`).join('')}</select></label>
   <details style="margin-top:10px"><summary>Required dataset columns</summary><p>Timing uses hours_from_cutoff. Split overlap uses subject_id and split (train/test). Recall uses group, split, actual and predicted (0/1). Only compatible checks run.</p></details></div>
         <div class="card" style="margin-top:14px"><div class="between"><div><div class="h3">Research depth</div><div class="small muted">Limits that keep runs predictable. Click a column to choose.</div></div><span class="tag m">${SIM.depth[i.depth].label}</span></div>
           <table class="depth"><thead><tr><th></th>${Object.entries(SIM.depth).map(([k, d]) => `<th class="${i.depth === k ? 'on' : ''}" data-depth="${k}" tabindex="0">${d.label}</th>`).join('')}</tr></thead><tbody>
-          ${[['Maximum papers','papers',v => v],['Maximum model calls','calls',v => v],['Feedback rounds','rounds',v => v],['Target budget','budget',v => '$' + v.toFixed(2)]].map(([l, k, f]) => `<tr><td>${l}</td>${Object.entries(SIM.depth).map(([dk, d]) => `<td class="num ${i.depth === dk ? 'on' : ''}" data-depth="${dk}">${f(d[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+          ${[['Maximum papers','papers',v => v],['Maximum model calls','calls',v => v],['Tool requests per agent','label',v=>({Quick:2,Standard:5,Deep:10})[v]],['Feedback rounds','rounds',v => v],['Target budget','budget',v => '$' + v.toFixed(2)]].map(([l, k, f]) => `<tr><td>${l}</td>${Object.entries(SIM.depth).map(([dk, d]) => `<td class="num ${i.depth === dk ? 'on' : ''}" data-depth="${dk}">${f(d[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <details class="adv"><summary>${ic('wrench')}Advanced settings <span class="small muted" style="font-weight:400">Model, search providers, evaluation</span>${ic('chevd','chev')}</summary><div class="adv-b" id="wsAdv"></div></details>
       </div>
       <div style="display:flex;flex-direction:column;gap:12px;position:sticky;top:0">
@@ -1284,14 +1284,14 @@ const Workspace = {
     const f = flags(), p = plan(f, S.mode), any = f.idea || f.doc || f.data;
     const names = {lit:'Literature',nov:'Novelty',meth:'Methodology',stat:'Statistics',adv:'Adversarial',meta:'Meta-Reviewer'};
     let roles=iRoles();
-    el.innerHTML='<div class="h3">Run plan</div><div class="chips">'+roles.map(k=>'<span>'+k+'</span>').join('')+'</div><p class="small muted">'+(S.mode==='compare'&&S.inputs.judge?'One call reserved for scoring, subject to the cost target. Deep includes the full panel.':'Only the selected tools and compatible checks run.')+'</p>';
+    el.innerHTML='<div class="h3">Run plan</div><div class="chips">'+roles.map(k=>'<span>'+k+'</span>').join('')+'</div><p class="small muted">'+(S.mode==='compare'&&S.inputs.judge?'One call reserved for scoring within budget. Use Both systems for comparable local tool access.':'Agents can choose compatible tools within the selected budget.')+'</p>';
     function iRoles(){
       if(S.mode==='tools')return ['Python tools only'];
       if(S.mode==='single')return ['Single agent'];
       const set=S.inputs.depth==='quick'?[f.data?'Statistics':'Literature',...(S.mode==='compare'?[]:['Methods'])]:[...(f.idea||f.doc||S.inputs.providers.length?['Literature','Novelty']:[]),'Methods','Statistics'];
       const roles=[...set,'Challenge','Chair',...(S.mode==='compare'?['Single agent']:[])];
       if(S.mode==='compare'&&S.inputs.judge){
-        if(S.inputs.depth==='quick'&&S.inputs.providers.length&&S.inputs.agentSearch&&!opts.query.trim())roles.splice(roles.indexOf('Challenge'),1);
+        
         roles.push('Blind judge');
       }
       return roles;
@@ -1632,10 +1632,12 @@ function ingest(d){
  }
  if(d.active==='Auditor'){
     pushEvent(main,'analysis',d.msg,'Check this draft against its own evidence before judging.');
+ }else if(d.msg.startsWith('Tool request')||d.msg.startsWith('Tool result')){
+   pushEvent(mapped||main,d.msg.startsWith('Tool request')?'tool_called':'tool_result',d.msg,'Agent-selected tool · '+d.msg);
  }else if(d.msg.startsWith('Chart ')){
    const kind=d.msg.startsWith('Chart request')?'tool_called':d.msg.startsWith('Chart result')?(d.figure?'tool_result':'tool_failed'):'analysis';
    pushEvent(mapped||main,kind,d.msg,d.figure?.note||'Local visualization tool',{figure:d.figure});
- }else if(d.msg.startsWith('Completed •')&&prior.active){
+ }else if((d.msg.startsWith('Completed •')||d.msg.startsWith('Insufficient evidence •'))&&prior.active){
    const k=prior.active,a=agents[k],summary=d.reviews[k]||d.msg;
    const id='note'+counter;SIM.memory[id]={by:a,title:summary,prov:'measured'};
    const dest=a==='meta'?['final']:a==='single'?['final_s']:a==='judge'?[]:['core'];
@@ -1863,17 +1865,18 @@ function vGauge(n,j){
  return `<div><svg viewBox="0 0 160 150"><circle cx="80" cy="75" r="61" stroke="var(--line2)" stroke-width="12" fill="none"/><circle cx="80" cy="75" r="61" fill="none" stroke="${color}" stroke-width="12" pathLength="100" stroke-dasharray="${n} 100" transform="rotate(-90 80 75)"/><text x="80" y="82" text-anchor="middle" font-size="34" font-weight="700" fill="${color}">${n}</text><text x="80" y="103" text-anchor="middle" fill="var(--ink)" font-size="12">of 100</text></svg><b style="color:${color}">${j?'Council':'Single agent'}</b></div>`
 }
 function vHero(f){
+ if(!f.totals&&f.inconclusive)return card(esc(f.inconclusive));
  if(!f.totals)return card(esc(f.digest.title)+' · '+esc(f.events.find(e=>e.includes('evaluation skipped'))||'No paired ratings available.'));
  const lead=f.digest.order.find(d=>d.effect);
  return '<div class="v7hero">'+vGauge(f.totals[0],0)+'<section><div class="k">AI judge · '+f.digest.order.length+' of 8 criteria</div><h2>'+esc(f.digest.title)+'</h2><p>'+esc(lead?(f.reasons[lead.key]||lead.key):'Equal weighted ratings on the available criteria.')+'</p><small>'+esc(f.judge_map)+' · One run</small></section>'+vGauge(f.totals[1],1)+'</div>';
 }
 function vUsage(f){
- const a=f.usage?.Single,b=f.usage?.Council;
+ const a=f.full_usage?.Single||f.usage?.Single,b=f.full_usage?.Council||f.usage?.Council;
  if(!a||!b)return '';
  let s='';
  if(f.totals){
  const max=Math.max(a.usd,b.usd,.000001),m=Math.max(a.tokens||0,b.tokens||0,1);
- s='<svg viewBox="0 0 480 265"><path d="M58 35V217H440" fill="none" stroke="var(--ink)"/><g fill="var(--ink)" font-size="12"><text x="4" y="20">Quality / 100</text><text x="40" y="235">$0</text><text x="354" y="239">$'+max.toFixed(6)+'</text><text x="170" y="255">Estimated cost</text>'+[0,50,100].map(n=>'<text x="20" y="'+(218-n*1.78)+'">'+n+'</text>').join('')+'</g>'+[a,b].map((u,j)=>'<circle cx="'+(58+360*u.usd/max)+'" cy="'+(214-f.totals[j]*1.78)+'" r="'+Math.max(4,24*Math.sqrt(u.tokens/m))+'" opacity=".7" fill="var(--'+(j?'multi':'single')+')"><title>'+(j?'Council':'Single')+' · '+(u.tokens??'Unreported')+' tokens · '+f.totals[j]+'/100</title></circle>').join('')+'</svg><p class="small">Larger circles indicate more tokens. Evaluation excluded.</p>'
+ s='<svg viewBox="0 0 480 265"><path d="M58 35V217H440" fill="none" stroke="var(--ink)"/><g fill="var(--ink)" font-size="12"><text x="4" y="20">Quality / 100</text><text x="40" y="235">$0</text><text x="354" y="239">$'+max.toFixed(6)+'</text><text x="170" y="255">Estimated cost</text>'+[0,50,100].map(n=>'<text x="20" y="'+(218-n*1.78)+'">'+n+'</text>').join('')+'</g>'+[a,b].map((u,j)=>'<circle cx="'+(58+360*u.usd/max)+'" cy="'+(214-f.totals[j]*1.78)+'" r="'+Math.max(4,24*Math.sqrt(u.tokens/m))+'" opacity=".7" fill="var(--'+(j?'multi':'single')+')"><title>'+(j?'Council':'Single')+' · '+(u.tokens??'Unreported')+' tokens · '+f.totals[j]+'/100</title></circle>').join('')+'</svg><p class="small">Includes decisions, audits and revisions. Shared planning and judging are separate.</p>'
  }
  return vgrid(vbox('Quality and cost',s||'No paired judge score.'),vbox('Single agent / Council',['calls','tokens','seconds','usd'].filter(k=>a[k]!=null&&b[k]!=null).map(k=>'<b>'+(k==='usd'?'Estimated USD':k)+'</b>'+pairbars(a[k],b[k],Math.max(a[k],b[k],.000001))+(k==='usd'?'<small>$'+a.usd.toFixed(6)+' / $'+b.usd.toFixed(6)+'</small>':'')).join('')))
 }
@@ -1992,11 +1995,11 @@ const Quality={index:0,style:0,render(){
  const m=z?Math.max(1,...z):1;
  return '<button class="v7box" data-q="'+id+'">'+n+' ↗<strong>'+(z?'<span style="color:var(--single)">'+z[0]+'</span> / <span style="color:var(--multi)">'+z[1]+'</span>'+vbar(z[0],m,0)+vbar(z[1],m,1):'—')+'</strong></button>'}
  const ratings=rows.length?vgrid(vbox('Capability profile',radar(rows)),vbox('Ratings out of five',rows.map(([k,v],i)=>'<button class="pick" data-ins="'+i+'"><b>'+esc(labels[k]||k)+'</b> · '+v.join(' / ')+vbar(v[0],5,0)+vbar(v[1],5,1)+'</button>').join(''))):card(missing);
- if(q===0)h=vHero(f)+'<div class="v7stats">'+tile('Criteria won',scored?counts((k,j)=>rows.filter(([,v])=>v[j]>v[1-j]).length):null,1)+tile('Requirements explained',req.length?counts(k=>req.filter(r=>r[k].depth>=2).length):null,3)+tile('Unique findings',group.length?['Single only','Council only'].map(k=>group.filter(r=>partition(r)===k).length):null,4)+tile('Model calls',f.usage.Single&&f.usage.Council?[f.usage.Single.calls,f.usage.Council.calls]:null,9)+'</div>'+ratings;
+ if(q===0)h=vHero(f)+'<div class="v7stats">'+tile('Criteria won',scored?counts((k,j)=>rows.filter(([,v])=>v[j]>v[1-j]).length):null,1)+tile('Requirements explained',req.length?counts(k=>req.filter(r=>r[k].depth>=2).length):null,3)+tile('Unique findings',group.length?['Single only','Council only'].map(k=>group.filter(r=>partition(r)===k).length):null,4)+tile('Model calls',f.usage.Single&&f.usage.Council?[(f.full_usage||f.usage).Single.calls,(f.full_usage||f.usage).Council.calls]:null,9)+'</div>'+ratings;
  if(!scored&&q===0){
    const hasBoth=f.reviews.General&&f.reviews.Chair;
    const findingCounts=fn=>hasBoth?['General','Chair'].map(k=>fn(f.reviews[k].findings)):null;
-   h=vHero(f)+note('Observed counts only. These cannot determine which answer is better.')+
+   h=vHero(f)+(f.inconclusive?note(f.inconclusive):'')+note('Observed counts only. These cannot determine which answer is better.')+
     '<div class="v7stats">'+tile('Findings',findingCounts(x=>x.length),8)+tile('Distinct sources cited',findingCounts(x=>new Set(x.flatMap(v=>v.sources)).size),5)+tile('Findings with citations',findingCounts(x=>x.filter(v=>v.sources.length).length),5)+'</div>'+vUsage(f);
  }
  if(q===1)h=ratings+note('0 absent or contradicted · 3 adequate with gaps · 5 specific and fully supported. Unavailable criteria are excluded. Select a rating for the judge’s explanation.');
@@ -2005,7 +2008,8 @@ const Quality={index:0,style:0,render(){
  const names=['Single only','Both','Council only'];
  h=vgrid(vbox('Findings identified by the judge','<svg viewBox="0 0 480 280"><circle cx="166" cy="135" r="116" fill="#9ce4d9"/><circle cx="314" cy="135" r="116" fill="#c7baff"/><path d="M240 46 A116 116 0 0 1 240 224 A116 116 0 0 1 240 46" fill="#9bbfec"/>'+names.map((n,j)=>{let set=group.filter(r=>partition(r)===n),id=insight.push('<h3>'+n+'</h3>'+set.map(r=>'<p>'+esc(r.topic)+' · '+esc(r.explanation)+'</p>').join(''))-1;return '<g data-ins="'+id+'" text-anchor="middle" fill="#192945"><text x="'+(118+j*122)+'" y="136" font-size="36">'+set.length+'</text><text x="'+(118+j*122)+'" y="162" font-size="14">'+n+'</text></g>'}).join('')+'</svg>'+note('Select a count. Circle areas are schematic.')),vbox('Finding index',h))}
  if(q===5)h=vgrid(...['General','Chair'].map((k,i)=>vbox(i?'Council':'Single agent',(f.reviews[k]?.findings||[]).map(x=>'<div class="v7event">'+esc(x.observation)+'<p>↳ '+(x.sources.map(sourceLink).join(' ')||'No linked record')+'</p></div>').join('')||'No findings.')))+note('Source links are recorded citations. Check each claim against the original.')+'<details><summary>Topic depth</summary>'+h+'</details>';
- if(q===7)h=vbox('Specialists and shared citations',h+['Literature','Novelty','Methods','Statistics','Challenge','Chair'].map(k=>note(k+' · '+(f.reviews[k]?f.reviews[k].findings.length+' findings':f.roles.includes(k)?'No completed review':'Outside this run plan'))).join(''));
+ if(q===7)h+=(f.activity||[]).map(x=>'<div class="v7event"><b>'+esc(x.role)+' → '+esc(x.tool)+'</b><p>'+esc(x.purpose)+'</p>'+esc(x.status)+note(x.preview||'')+(x.source?' · '+sourceLink(x.source):'')+note(x.cited?'Cited in final report':'No direct citation recorded')+'</div>').join('');
+ if(q===7)h=vbox('Specialists and shared citations',h+['Literature','Novelty','Methods','Statistics','Challenge','Chair'].map(k=>note(k+' · '+(f.reviews[k]?(f.contributions?.[k]?.accepted??f.reviews[k].findings.length)+' accepted · '+(f.contributions?.[k]?.rejected||0)+' rejected · '+(f.contributions?.[k]?.attempts||1)+' review attempts':f.roles.includes(k)?'No completed review':'Outside this run plan'))).join(''));
  if(q===8)h=pairSheet(f);
  if(q===9)h=vUsage(f)||h;
  const el=$('#pg-quality');

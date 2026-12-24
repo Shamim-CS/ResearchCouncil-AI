@@ -11,12 +11,13 @@ def pairs(text,pages):
     for src,raw in [('Proposal',text),*pages]:
         raw=' '.join(raw.split())
         if not re.search(r'\b(?:macro[- ]?)?F1\b',raw,re.I):continue
-        for sentence in re.split(r'(?<=[.!?])\s+',raw):
+        for sentence in re.split(r'(?<=[.!?])\s+|\s+(?:but|while|whereas)\s+',raw):
+            if re.search(r'\b(?:threshold|duration|rate|price|cost|temperature|prevalence|time|weight|parameter|learning rate)\b',sentence,re.I):continue
             if re.search(r'\b(?:range|ranges|between|target|expected|hypothetical|could|would|aim|hope|accuracy|precision|recall|AUC)\b',sentence,re.I):continue
             for pattern in (PAIR,REVERSE):
                 for m in pattern.finditer(sentence):
                     label=re.split(r'\b(?:raised|increased|improved|reduced|lowered|decreased|and|on|for)\s+',m['label'],flags=re.I)[-1].strip()
-                    label=re.sub(r' CVEs$','',label,flags=re.I)
+                    if label.lower() in ('fell','rose','decreased','increased') and rows and rows[-1]['source']==src:label=rows[-1]['label']+' (second comparison)'
                     if not label or len(label)>45 or label.lower() in ('scored','varied','was','of','is','scores','the score'):continue
                     if pattern==PAIR and not re.search(r'\b(?:raised|increased|improved|reduced|lowered|decreased|baseline|rose|fell|changed)\b',sentence,re.I):continue
                     a,b=map(Decimal,m.group('a','b'))
@@ -52,9 +53,16 @@ def flags(a,e):
         support=json.dumps([e[i] for i in ids if i in e],ensure_ascii=False)
         nums={Decimal(x) for x in re.findall(r'(?<![\w.])-?\d+(?:\.\d+)?',support)}
         for x in re.findall(r'(?<![\w.])[-−+]?\d+\.\d+',s):
-            if Decimal(x.replace('−','-')) not in nums:
+            value=Decimal(x.replace('−','-'))
+            magnitude=abs(value) in {abs(Decimal(str(v['delta']))) for v in e.get('PILOT',[])} and 'PILOT' in ids and re.search('declin|drop|fell|loss|decreas',s,re.I)
+            if value not in nums and not magnitude:
                 issues.append('Verify '+x+' in '+section+' against its cited source.')
     if 'PILOT' in e:
+        for row in e['PILOT']:
+            label=re.escape(row['label'])
+            for section,s,ids in parts:
+                for m in re.finditer(label+r'\s+(?:reached|was|ended at|rose to|fell to|improved to)\s+(\d+\.\d+)',s,re.I):
+                    if Decimal(m.group(1))!=Decimal(str(row['after'])):issues.append('Check '+row['label']+' final value in '+section+'.')
         findings=[x for x in a['findings'] if 'PILOT' in x['sources']]
         if not findings:issues.append('Interpret reported comparisons and cite PILOT.')
         if any(v['delta']<0 for v in e['PILOT']) and not re.search('declin|drop|decreas|regress|worse|lower|fell|trade.off|loss|underperform',' '.join(x['observation'] for x in findings),re.I):
@@ -78,7 +86,7 @@ def relevant(item,query):
     def terms(t):
         return {w[:6] for w in re.findall('[a-z]{3,}',t.lower()) if w not in ('and','the','for','with','from','using','study','research','machine','learning')}
     target=terms(query)
-    return len(target)<2 or bool(target & terms(item['title']+' '+item['excerpt']))
+    return len(target)<2 or len(target & terms(item['title']+' '+item['excerpt']))>=2
 
 def specialist(flags):
     text=' '.join(flags).lower()

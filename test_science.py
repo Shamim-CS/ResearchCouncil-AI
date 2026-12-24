@@ -23,6 +23,8 @@ class Simulated:
         schema=config['response_schema']
         f=dict(observation='Investigate the timing of uploaded records.',action='Check collection times before training.',sources=['DATA'])
         x=dict(summary='Review',findings=[f],query='')
+        if schema.__name__=='Decision':
+            x=dict(requests=[] if data['observations'] else [dict(tool='sources',argument='',purpose='Inspect source coverage')])
         if schema is ToolReview:x['charts']=[k for k in ('confusion','performance') if k in data['chart_tools']]
         if schema is FinalReview:
             x={k:dict(f,observation=k+' requires a device-disjoint evaluation.',chart='') for k in FinalReview.model_fields}
@@ -32,9 +34,9 @@ class Simulated:
             x['weaknesses'].update(chart='recall',observation='Recall varies across groups.',sources=['STAT1'])
             x['dataset'].update(chart='shift',sources=['STAT1'])
             x['methodology'].update(chart='performance',sources=['STAT1'])
-        if schema is Audit:
+        if issubclass(schema,Audit):
             assert 'committee' not in data
-            x=dict(revise=True,corrections=['Test a held-out site.'])
+            x=dict(revise=True,corrections=['Test a held-out site.'],reviewers=[])
         if schema is DetailedAssessment:
             assert all(a['summary']=='Use a held-out site.' for a in data['committee'].values())
             x['A']=x['B']={k:4 for k in Scores.model_fields}
@@ -66,7 +68,7 @@ class ScienceTests(unittest.TestCase):
         response=json.loads(sample().splitlines()[-1])
         self.assertIn('final',response,response.get('error'))
         r=response['final']
-        self.assertEqual(r['calls'],18)
+        self.assertEqual(r['calls'],36)
         self.assertEqual(r['ledger'][-1]['role'],'Evaluator')
         self.assertEqual(len(r['plots']),10)
         self.assertTrue(all(r['plots'].values()))
@@ -74,7 +76,7 @@ class ScienceTests(unittest.TestCase):
         self.assertIn('8 shared',r['checks']['Split audit'])
         for key in ('General','Chair'):
             self.assertEqual(r['audits'][key]['status'],'Provisional')
-            self.assertEqual(r['audits'][key]['revisions'],2)
+            self.assertEqual(r['audits'][key]['revisions'],3)
         for name in ['Council.pdf','Single Agent.pdf']:
             with pymupdf.open(stream=base64.b64decode(response['downloads'][name]),filetype='pdf') as pdf:
                 self.assertTrue(2<=len(pdf)<=5)

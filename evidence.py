@@ -124,7 +124,7 @@ def extract(files):
             if doc.needs_pass or len(doc)>80:
                 raise ValueError('Use unlocked PDFs up to 80 pages.')
             for j,page in enumerate(doc,1):
-                pages.append((f'D{i}p{j}',clean(page.get_text())[:2200]))
+                pages.append((f'D{i}p{j}',clean(page.get_text())[:12000]))
     return pages
 
 

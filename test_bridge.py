@@ -57,5 +57,7 @@ class ReaderTests(unittest.TestCase):
                     a_excerpt='invented',b_excerpt='invented',explanation='test')])
         r=list(investigate('Study',[],None,'',[],'Compare Both','gemini-3.5-flash-lite',False,Judge,advanced=True))[-1]
         self.assertNotIn('Grounding',r['scores'])
-        self.assertEqual(r['totals'],[45.9,69.4])
+        self.assertNotIn('totals',r)
+        self.assertIn('inconclusive',r)
+        self.assertIsNone(r['contrasts'][0]['Chair']['depth'])
         self.assertFalse(r['contrasts'][0]['Chair']['quote'])

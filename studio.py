@@ -2,7 +2,7 @@
 import json, os, tempfile, time
 from pathlib import Path
 from html import escape
-import research, science, reporting, secrets, live, figures
+import toolbox, research, science, reporting, secrets, live, figures
 from evidence import PROVIDERS, Library, collect, extract, audit
 from council import RUBRIC, Gemini, context, report, ROLES
 
@@ -11,9 +11,9 @@ NAMES=dict(Auditor='Report quality auditor',Evaluator='Optional AI evaluation',L
            Challenge='Adversarial Reviewer',Chair='Meta-Reviewer',General='Single Agent')
 MODES=['Multi-Agent','Single Agent','Compare Both','Tools only']
 DEPTHS={
-    'Quick': dict(papers=5,calls=5,rounds=0,budget=0.03),
-    'Standard': dict(papers=15,calls=15,rounds=1,budget=0.12),
-    'Deep': dict(papers=30,calls=25,rounds=2,budget=0.30),
+    'Quick': dict(papers=5,calls=7,rounds=0,budget=0.03),
+    'Standard': dict(papers=20,calls=25,rounds=2,budget=0.20),
+    'Deep': dict(papers=40,calls=45,rounds=3,budget=0.40),
 }
 
 def estimate(prompt,output,rates):
@@ -83,6 +83,8 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     rows=research.pairs(text,pages)
     if rows:
         yield event(f'Python • {len(rows)} reported F1 comparisons • PILOT • unverified')
+    if not providers and roles:
+        yield event('Public indexes disabled • external novelty cannot be verified')
     if 'Chair' in roles and 'Statistics' not in roles:
         yield event('Quick review • separate statistical review omitted by depth')
     frame=None
@@ -107,11 +109,21 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     if not text and dataset and pdfs: topic+=' Assess whether the supplied data support the described studies.'
     r['task']=topic
     lib=Library()
+    actions,cycles={'Quick':(2,1),'Standard':(5,2),'Deep':(10,3)}[depth]
+    observed={'General':{},'Council':{}}
+    r.update(activity=[],contributions={},action_limits=dict(executions=actions,cycles=cycles))
+    attempted=set()
+    retry=set()
+    used={}
+    turns={}
+    finished_tools=set()
+    searched=set()
     previous_ids=set()
-    def lookup(q):
+    def lookup(q,actor='Search controller',release=False):
         if providers and q:
+            searched.add(q.casefold())
             r['tools'].update(dict.fromkeys(providers,'Running'))
-            yield event(('Adversarial Reviewer' if r['rounds'] else 'Search controller')+' → '+', '.join(providers)+' • '+q)
+            yield event(actor+' → '+', '.join(providers)+' • '+q)
         for provider,items,error in (fetch(providers,q) if providers and q else []):
             r['tools'][provider]='Unavailable' if error else str(len(items))+' records'
             kept=[item for item in items if research.relevant(item,q)]
@@ -121,7 +133,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         ranking=text or q or topic
         # Keep earlier IDs stable and leave room for new counterevidence.
         reserve=0
-        if follow and 'Challenge' in roles and providers:
+        if follow and 'Challenge' in roles and providers and not release:
             reserve=(limits['rounds']-r['rounds'])*(2 if depth=='Standard' else 4)
         by_id={p['id']:p for p in lib.ranked(ranking)}
         keep=[p['id'] for p in r['papers']]
@@ -129,9 +141,10 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         previous_ids.update(by_id)
         r['papers']=[by_id[i] for i in order[:limits['papers']-reserve]]
         r['evidence']=context(ranking,pages,r['audit'],r['papers'],limits['papers'])
+        if text:r['evidence']['PROPOSAL']=text
         if rows:r['evidence']['PILOT']=rows
         if r['checks']: r['evidence']['CHECKS']=r['checks']
-        yield event(f"Shared evidence • {len(r['evidence'])} entries • "+(q if providers else 'external search off'))
+        yield event(f"Shared evidence • {len(r['evidence'])} entries • "+((q or 'selected indexes') if providers else 'external search off'))
     if reserve_judge:
         yield event('One call reserved for the blind judge' + (f' • {deferred} omitted at {depth} depth' if deferred else ''))
     yield from lookup(query)
@@ -157,8 +170,13 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         seen={query.casefold()}
         while queue:
             role=queue.pop(0)
+            if role=='Chair' and not target and follow and providers and len(r['papers'])<limits['papers'] and len(lib.ranked(topic))>len(r['papers']):
+                yield from lookup('',release=True)
             prior={} if role in ('General','Methods','Statistics','Literature') else r['reviews'].copy()
             evidence=r['evidence'].copy()
+            side='General' if role=='General' else 'Council'
+            evidence.update(observed[side])
+            if role=='Evaluator':evidence.update(observed['General'])
             if role=='General' and scope=='Council only':
                 evidence.pop('CHECKS',None)
                 evidence.pop('STAT1',None)
@@ -168,7 +186,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             if role=='Chair':packet['priorities']='Retain critical objections and explain any disagreement with evidence.'
             eligible=scope!='Off' and (role!='General' or scope=='Both systems')
             options=figures.available(frame,r['papers'])+list(extra) if eligible else []
-            if role in ('Literature','Statistics','Methods','Challenge') and options:
+            if role in ('Literature','Novelty','Statistics','Methods','Challenge') and options and used.get(role,0)<actions:
                 packet['chart_tools']=[k for k in options if k not in chart_results]
             if role in ('Chair','General'):
                 packet['final_report']=True
@@ -192,10 +210,36 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 packet=dict(proposal=topic,evidence=drafts[target]['evidence'],committee={},issues=r['audits'][target]['corrections'])
             if planning:
                 packet=dict(proposal=topic,avoid_queries=[query],plan_search=True,committee={},evidence={k:v for k,v in evidence.items() if k.startswith('D')})
+            if not planning and not target and role!='Evaluator':
+                history=[x for x in r['activity'] if x['role']==role]
+                if history:packet['tool_history']=history
+            if role in retry:
+                packet['repair']='Previous findings were empty or rejected. Check source IDs. Return supported conclusions or state the evidence gap.'
+            deciding=False
+            if (eligible and getattr(client,'supports_actions',False) and not target and not planning
+                    and role not in finished_tools and role!='Evaluator' and turns.get(role,0)<cycles and used.get(role,0)<actions):
+                left=len(queue)+1+int(label=='Council' and 'General' in roles)
+                authors=sum(k in roles for k in ('Chair','General'))
+                reserve=left+reserve_judge+(authors*3 if r['depth']!='Quick' else 0)
+                if label=='Council' and scope=='Both systems' and 'General' in roles:
+                    reserve+=1
+                can_search=bool(follow and providers and r['rounds']<limits['rounds'] and (role!='General' or mode=='Single Agent'))
+                catalog=toolbox.catalog(r['depth'],frame,pages,can_search)
+                context_packet=dict(deciding=True,proposal=topic,catalog=catalog,allowance=min(4,actions-used.get(role,0)),
+                    evidence={k:str(v)[:480] for k,v in evidence.items()},observations=[x for x in r['activity'] if x['role']==role],
+                    prior_findings={k:v['summary'][:200] for k,v in prior.items()})
+                expected=estimate(500+len(json.dumps(context_packet))//3,1400,rates)
+                if len(r['ledger'])+reserve<limits['calls'] and expected+estimate(1500*left,1800*left+3000*reserve_judge,rates)<r['remaining_usd']:
+                    deciding=True
+                    packet=context_packet
+                    turns[role]=turns.get(role,0)+1
+                else:
+                    finished_tools.add(role)
+                    yield event(role+' • reserving remaining allowance for reports and evaluation')
             # Local forecast avoids a separate paid or metered token-count request.
             prompt_guess=600+len(json.dumps(packet,ensure_ascii=False).encode())//3
             forecast=estimate(prompt_guess,3000 if role=='Evaluator' else 1500,rates)
-            if role in ('Chair','General') and r['depth']!='Quick':
+            if not deciding and role in ('Chair','General') and r['depth']!='Quick':
                 forecast=estimate(prompt_guess,2400 if r['depth']=='Standard' else 3500,rates)
             if target:
                 hold=reserve_judge
@@ -220,7 +264,9 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             try:
                 result=client(role,packet)
             except Exception as exc:
-                if role=='Evaluator':
+                if deciding:
+                    yield event(role+' • optional tool decision unavailable • '+type(exc).__name__)
+                elif role=='Evaluator':
                     r.pop('judge_map',None)
                     yield event('Optional evaluation skipped • '+type(exc).__name__+' • both reports preserved')
                 elif target:
@@ -235,7 +281,9 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 if valid:
                     r['scores']=valid
                     r['weights']={k:RUBRIC[k] for k in valid}
-                    r['totals']=[round(20*sum(v[i]*RUBRIC[k] for k,v in valid.items())/sum(r['weights'].values()),1) for i in range(2)]
+                    if len(valid)<6 or not {'Correctness','Grounding'}<=set(valid):
+                        r['inconclusive']='Insufficient paired coverage. Six criteria including correctness and grounding are required.'
+                    else:r['totals']=[round(20*sum(v[i]*RUBRIC[k] for k,v in valid.items())/sum(r['weights'].values()),1) for i in range(2)]
                     r['reasons']=dict(zip(RUBRIC,getattr(result,'reasons',[])))
                     r['contrasts']=[]
                     for row in getattr(result,'contrasts',[])[:12]:
@@ -248,6 +296,8 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                             depth=getattr(row,letter+'_depth')
                             record[key]=dict(depth=depth if 0<=depth<=3 else None,
                                 quote=quote if quote and ' '.join(quote.split()) in ' '.join(original.split()) else '')
+                        for key in pair:
+                            if record[key]['depth'] and not record[key]['quote']:record[key]['depth']=None
                         r['contrasts'].append(record)
                 else: yield event('Invalid rubric scores omitted')
             total=client.tokens-previous
@@ -265,6 +315,52 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                                     total=total or None,estimated_usd=cost,approximate_tokens=prompt is None or not total))
             r['estimated_usd']=round(r['estimated_usd']+cost,9)
             r['remaining_usd']=max(0,round(limits['budget']-r['estimated_usd'],9))
+            if deciding:
+                r['calls']=len(r['ledger'])
+                r['tokens']=sum(x['total'] or 0 for x in r['ledger'])
+                r['ledger'][-1]['phase']='Tool decision'
+                requests=getattr(result,'requests',[])[:packet['allowance']]
+                if not requests:
+                    finished_tools.add(role)
+                    yield event(role+' • '+('ready to write' if result is not None else 'continuing with existing evidence'),role)
+                for act in requests:
+                    name=act.tool.strip()[:40]
+                    arg=act.argument.strip()[:140]
+                    used[role]=used.get(role,0)+1
+                    ident=(role,name,arg.casefold())
+                    row=dict(role=role,tool=name,purpose=act.purpose[:140],status='Unavailable',source='',argument=arg if name in catalog and name!='search' else '')
+                    r['activity'].append(row)
+                    yield event('Tool request • '+role+' → '+name+' • '+row['purpose'],role)
+                    result_data=None
+                    if name not in catalog or ident in attempted:
+                        row['status']='Rejected or duplicate'
+                    elif name=='search':
+                        q=research.public(arg)
+                        if q and q.casefold() not in searched and r['rounds']<limits['rounds']:
+                            r['rounds']+=1
+                            before=research.studies(r['evidence'])
+                            yield event('Countersearch '+str(r['rounds'])+' • '+q)
+                            yield from lookup(q,NAMES[role],role=='Chair')
+                            new=sorted(research.studies(r['evidence'])-before)
+                            row['status']='Returned '+str(len(new))+' new study excerpts'
+                            row['ids']=new
+                        else:row['status']='Search blocked or duplicate'
+                    else:
+                        try:
+                            result_data=toolbox.execute(name,arg,evidence,pages,frame)
+                            json.dumps(result_data,allow_nan=False)
+                        except Exception:
+                            result_data=None
+                        if result_data:
+                            row['preview']=json.dumps(result_data,ensure_ascii=False)[:180]
+                            key='T'+str(len(r['activity']))
+                            observed[side][key]=dict(tool=name,argument=arg,output=result_data)
+                            row.update(source=key,status='Returned evidence')
+                        else:row['status']='Insufficient data or invalid argument'
+                    attempted.add(ident)
+                    yield event('Tool result • '+role+' → '+name+' • '+row['status']+' '+row['source']+' '+row.get('preview',''),role)
+                queue.insert(0,role)
+                continue
             if result is None and role=='Evaluator':
                 r['usage'][label]=dict(seconds=round(time.monotonic()-started,2),calls=1,tokens=total or None,usd=cost)
                 r['calls']=len(r['ledger'])
@@ -285,18 +381,21 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 if result is None:return
                 if consult:
                     note=[f.model_dump() for f in result.findings if set(f.sources)<=set(packet['evidence'])][:3]
-                    drafts[target]['followup']=dict(role=role,findings=note)
+                    drafts[target].setdefault('followups',[]).append(dict(role=role,findings=note))
+                    r['audits'][target].setdefault('consultations',[]).append(dict(role=role,findings=note))
                     yield event(NAMES[role]+' • rechecked audit issues • '+str(len(note))+' follow-up findings')
                     return
                 if role=='Auditor':
                     audit=r['audits'][target]
+                    audit['owners']=[k for k in dict.fromkeys(getattr(result,'reviewers',[])) if k in ('Literature','Methods','Statistics','Novelty','Challenge')]
                     audit['flags']=local_check(target)
                     audit['corrections']=list(dict.fromkeys(audit['flags']+list(getattr(result,'corrections',[])[:5])))
                     audit['status']='Revision requested' if getattr(result,'revise',False) or any(not x.startswith('No linked') for x in audit['flags']) and hasattr(result,'revise') else 'Checked'
                     yield event('Quality auditor • '+target+' • '+audit['status'])
                     return
             for name in dict.fromkeys(getattr(result,'charts',[])[:2]):
-                if name not in packet.get('chart_tools',[]):continue
+                if name not in packet.get('chart_tools',[]) or used.get(role,0)>=actions:continue
+                used[role]=used.get(role,0)+1
                 yield event('Chart request • '+NAMES[role]+' → '+name,role)
                 fig=extra.get(name) or figures.draw(name,frame,r['papers'])
                 if fig:
@@ -305,9 +404,13 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                     r['current_chart']=fig
                 yield event('Chart result • '+(fig['title']+' • '+fig['note'] if fig else name+' unavailable for these values'),role)
             checked=[]
+            rejected=0
             selected=[]
             for index,item in enumerate(result.findings):
+                canonical={k.casefold():k for k in evidence}
+                item.sources=[canonical.get(v.strip(' []').casefold(),v) for v in item.sources]
                 if not set(item.sources)<=set(evidence):
+                    rejected+=1
                     if packet.get('final_report') and hasattr(item,'chart'):
                         checked.append(dict(section=figures.SECTIONS[index],observation='Source check failed. This finding was withheld.',action='Review the original evidence.',sources=[]))
                     yield event(role+' • omitted finding with invalid source ID',role)
@@ -328,10 +431,21 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 r['current_chart']=available['reported']
                 yield event('Chart selected • local fallback • reported comparisons',role)
             review=dict(summary=result.summary,findings=checked)
+            if role!='Evaluator':
+                rec=r['contributions'].setdefault(role,dict(rejected=0,attempts=0))
+                rec.update(accepted=sum('withheld' not in x['observation'] for x in checked),rejected=rec['rejected']+rejected,attempts=rec['attempts']+1)
+                if not checked and role not in ('Chair','General'):
+                    review['summary']='No validated findings.'
+                    if role not in retry and getattr(client,'supports_actions',False) and len(r['ledger'])+len(queue)+reserve_judge+4<limits['calls'] and r['remaining_usd']>.04:
+                        retry.add(role)
+                        queue.insert(0,role)
+                        r['calls']=len(r['ledger'])
+                        yield event(role+' • retrying with valid evidence IDs',role)
+                        continue
             if hasattr(result,'meta'):
                 meta=result.meta.model_dump()
                 meta['studies']=[v for v in meta['studies'] if v['source'] in evidence and v['source'].startswith('S') and v['source'][1:].isdigit() and evidence[v['source']].get('excerpt')!='METADATA ONLY'][:3]
-                if not any(k.startswith('S') and k[1:].isdigit() and v.get('excerpt') not in ('METADATA ONLY',None,'') for k,v in evidence.items()):
+                if not pages and not any(k.startswith('S') and k[1:].isdigit() and v.get('excerpt') not in ('METADATA ONLY',None,'') for k,v in evidence.items()):
                     checked[0].update(observation='No external study excerpts were available. Prior work and originality remain unverified.',action='Search relevant indexes and verify the closest studies.',sources=[])
                     checked[0].pop('figure',None)
                 if stats and eligible and stats.get('percent'):
@@ -351,21 +465,22 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                                    usd=sum(x['estimated_usd'] for x in r['ledger'] if x['group']==label))
             r['calls']=len(r['ledger'])
             r['tokens']=sum(v['tokens'] or 0 for v in r['usage'].values())
-            yield event('Completed • '+NAMES[role])
+            yield event(('Completed • ' if checked or role=='Evaluator' else 'Insufficient evidence • ')+NAMES[role])
             if role not in ('General','Evaluator','Chair'):
                 yield event(NAMES[role]+' → Council memory • '+str(len(checked))+' findings')
             q=result.query.strip()[:120]
-            if (role=='Challenge' and research.public(q) and follow and providers and q and q.casefold() not in seen
+            if (role=='Challenge' and used.get(role,0)<actions and research.public(q) and follow and providers and q and q.casefold() not in seen|searched
                     and r['rounds']<limits['rounds'] and r['remaining_usd']>0):
                 seen.add(q.casefold())
+                used[role]=used.get(role,0)+1
                 r['rounds']+=1
                 yield event('Countersearch '+str(r['rounds'])+' • '+q)
-                yield from lookup(q)
+                yield from lookup(q,NAMES[role])
                 # Reserve Chair and, in Compare Both, the independent baseline.
                 spare=limits['calls']-r['calls']-len(queue)-int('General' in roles)-reserve_judge
                 if r['depth']!='Quick':spare-=2*sum(k in roles for k in ('General','Chair'))
                 if spare > 0:
-                    r['reviews']['First challenge' if r['rounds']==1 else 'Second challenge']=r['reviews'].pop('Challenge')
+                    r['reviews'][{1:'First challenge',2:'Second challenge',3:'Third challenge'}[r['rounds']]]=r['reviews'].pop('Challenge')
                     queue[:0]=(['Novelty'] if spare>=2 else [])+['Challenge']
                 else:
                     yield event('Chair will assess new evidence directly within the call limit')
@@ -391,6 +506,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     if 'Chair' in roles: yield from run_group([x for x in roles if x!='General'],'Council')
     if 'General' in roles and not r['partial']: yield from run_group(['General'],'Single')
     if stats:r['evidence']['STAT1']=stats
+    for group in observed.values():r['evidence'].update(group)
     for k in drafts:
         if k not in r['reviews']:continue
         r['audits'][k]=dict(status='Local checks only',flags=local_check(k),corrections=[],revisions=0,history=[])
@@ -399,7 +515,8 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     for cycle in range(limits['rounds']):
         for k,checks in r['audits'].items():
             if checks['status']!='Revision requested':continue
-            specialist=research.specialist(checks['corrections'])
+            owners=checks.get('owners',[])
+            specialist=owners[cycle%len(owners)] if owners else research.specialist(checks['corrections'])
             if k=='Chair' and specialist and limits['calls']-r['calls']>reserve_judge+2*len(r['audits']):
                 yield from run_group([specialist],f'Follow-up {cycle+1} {specialist}',target=k,consult=True)
             checks['history'].append(dict(round=cycle+1,corrections=checks['corrections'],draft=r['reviews'][k]))
@@ -422,6 +539,11 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             yield from run_group(['Evaluator'],'Evaluation')
         else:
             yield event('Optional evaluation skipped • no remaining call allowance')
+    r['full_usage']=toolbox.costs(r)
+    for item in r['activity']:
+        key='General' if item['role']=='General' else 'Chair'
+        ids={item['source'],*item.get('ids',[])}-{''}
+        item['cited']=any(ids.intersection(x['sources']) for x in r['reviews'].get(key,{}).get('findings',[]))
     r['plots']={}
     for k in ('General','Chair'):
         a=r['reviews'].get(k,{})
@@ -594,7 +716,7 @@ def build():
         gr.HTML('<div class="rc"><small>RESEARCHCOUNCIL AI / STUDIO</small><h2>What would you like to investigate?</h2>Live Studio 4 · Start with any combination of a question, papers and data.</div>')
         with gr.Tab('Research workspace'):
             depth=gr.Radio(list(DEPTHS),value='Standard',label='Research depth',
-                info='Papers / Gemini calls / feedback rounds / USD target · Quick 5/5/0/$0.03 · Standard 15/15/1/$0.12 · Deep 30/25/2/$0.30')
+                info='Papers / Gemini calls / feedback rounds / USD target · Quick 5/7/0/$0.03 · Standard 20/25/2/$0.20 · Deep 40/45/3/$0.40')
             gr.Markdown('Targets use estimated paid rates, not billing caps. Compare Both shares one budget. Follow-up searches require opt-in.')
             mode=gr.Radio(MODES,value='Tools only',label='Review mode')
             with gr.Row():

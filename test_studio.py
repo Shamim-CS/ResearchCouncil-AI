@@ -61,7 +61,7 @@ class DepthTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             file=Path(tmp)/'tiny.csv'
             file.write_text('col\n1\n2\n')
-            for depth,papers,calls,rounds,budget in [('Quick',5,5,0,.03),('Standard',15,15,1,.12),('Deep',30,25,2,.30)]:
+            for depth,papers,calls,rounds,budget in [('Quick',5,7,0,.03),('Standard',20,25,2,.20),('Deep',40,45,3,.40)]:
                 for mode in MODES:
                     r=list(investigate('question',[],file,'query',['Crossref'],mode,'gemini-3.5-flash-lite',True,Meter,fetch,depth))[-1]
                     self.assertEqual(len(r['papers']),papers)

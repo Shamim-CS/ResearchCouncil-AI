@@ -52,7 +52,7 @@ def analyze(r):
     b,sb=fields(right)
     rows=[]
     for name,k in METRICS:
-        x,y=[r['usage'].get(side,{}).get(k) for side in ('Single','Council')]
+        x,y=[r.get('full_usage',r['usage']).get(side,{}).get(k) for side in ('Single','Council')]
         rows.append([name,number(x,k),number(y,k),f'{y/x:.2f}x' if x and y is not None else '—'])
     paired=bool(left and right)
     def cite(ids): return ', '.join(sorted(ids)) or 'None'
@@ -112,7 +112,7 @@ def digest(r):
         effect=round(20*(b-a)*weights.get(k,1)/denom,2)
         order.append(dict(key=k,single=a,council=b,effect=effect))
     order.sort(key=lambda d:-abs(d['effect']))
-    title='No paired rating'
+    title='Inconclusive' if r.get('inconclusive') else 'No paired rating'
     if totals:
         delta=round(totals[1]-totals[0],1)
         title=('Equal scores' if delta==0 else
@@ -167,7 +167,10 @@ def pdf(r,kind,path):
         txt(32,24,'Single agent in teal    /    Council in purple    /    '+r.get('judge_map','')+'    /    One run',10,slate)
     def usage():
         page('Investigation activity')
-        groups=list(r.get('usage',{}).items())
+        groups=list(r.get('full_usage',r.get('usage',{})).items())
+        if r.get('full_usage'):
+            other=[v for k,v in r['usage'].items() if k in ('Planning','Evaluation') or k.startswith('Search retry')]
+            if other:groups.append(('Planning + judge',{k:round(sum(v[k] for v in other),6) for k in ('usd','calls','seconds')}))
         for j,(key,v) in enumerate(groups[:3]):
             x=32+j*222
             box(x,327,210,105,'#FFFFFF')
@@ -424,7 +427,7 @@ def final_pdf(r,key,path):
                 text(42,y,'References' if len(refs)<=10 else 'Selected references · full list in Research outputs',12,accent,True)
                 for j,k in enumerate(value):
                     ref(42,y-19-16*j,k,63)
-                    text(110,y-19-16*j,papers.get(k,{}).get('title') or labels.get(k,'Submitted document'),9,muted,False,451)
+                    text(110,y-19-16*j,papers.get(k,{}).get('title') or labels.get(k,'Local tool result' if k.startswith('T') else 'Submitted document'),9,muted,False,451)
             else:
                 label,body,lines,ids=value
                 text(42,y,label,12,accent,True)

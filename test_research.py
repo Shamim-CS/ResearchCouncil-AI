@@ -61,7 +61,7 @@ class TestResearch(unittest.TestCase):
         self.assertFalse(calls)
         r=run(providers=['arXiv'],follow=True,fetch=fetch,depth='Quick')
         self.assertEqual(calls,['automated document classification'])
-        self.assertEqual(r['calls'],5)
+        self.assertEqual(r['calls'],6)
         self.assertIn('Evaluator',r['reviews'])
         self.assertFalse(research.public('person@example.com'))
     def test_topic_and_evidence(self):
