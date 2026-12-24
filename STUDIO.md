@@ -43,12 +43,12 @@ Supply GEMINI_API_KEY through your local environment. Keep it out of source file
 | Preset | External papers retained | Gemini calls | Feedback rounds | USD target |
 |---|---:|---:|---:|---:|
 | Quick | 5 | 4 | 0 | $0.03 |
-| Standard (default) | 10 | 7 | 1 | $0.08 |
-| Deep | 25 | 12 | 2 | $0.20 |
+| Standard (default) | 10 | 12 | 1 | $0.08 |
+| Deep | 25 | 13 | 2 | $0.20 |
 
 Limits apply per submission across both sides of Compare Both. Single Agent uses one generation. Tools only uses none. Search requests are separate from Gemini calls. Indexes can return more candidates than the retention limit. Uploaded PDFs have separate limits. Feedback needs selected indexes, explicit opt-in and a new query. Slots for counterevidence are reserved when enabled, so a run may use fewer papers. Previously admitted papers stay in the packet.
 
-Quick uses Statistics for datasets or Literature otherwise, plus Methods, Challenge and Chair. Compare Both substitutes the independent reviewer for Methods in Quick. Standard reserves calls for Chair and the independent baseline. If the full panel uses all seven calls, Chair examines the additional search directly. With spare capacity, Challenge or both Novelty and Challenge run again. Deep permits up to two such rounds. Limits are ceilings, not quotas.
+Quick uses Statistics for datasets or Literature otherwise, plus Methods, Challenge and Chair. Compare Both substitutes the independent reviewer for Methods in Quick. Standard reserves calls for Chair and the independent baseline. Chair examines additional search results directly when review capacity is limited. With spare capacity, Challenge or both Novelty and Challenge run again. Deep permits up to two such rounds. Limits are ceilings, not quotas.
 
 Open Logs and cost for token details. Costs use USD per million tokens at $0.30 input and $2.50 output including thinking for gemini-3.5-flash-lite. Supply positive rates for any custom model. Before each call a local estimate uses serialized bytes divided by three plus 600 input tokens and 1,500 assumed output tokens. If this exceeds the remaining target the run stops and exports partial results. Reported totals minus prompt tokens count as output, including thinking once. Missing counts use estimates. The ledger in Evidence.json records each call. This is an estimate, not a billing ceiling. Actual usage can exceed projections, especially for large outputs. Free allowances, caching discounts, provider fees and failed calls are not reconciled. See [Google pricing](https://ai.google.dev/gemini-api/docs/pricing).
 
@@ -128,7 +128,7 @@ Open Report after an investigation. Choose Read PDF for Executive, Scientific or
 
 Benchmark ratios divide council values by single values. Times exclude initial shared retrieval. English terms are matched locally against final summaries, findings and actions. The overlap section is a keyword aid, not a semantic or factual judgment. It cannot establish how many contributions were delivered. No human expert grades are generated.
 
-The judge is enabled by default in the Live interface. Under Compare Both it asks the selected Gemini model to critique two randomly ordered final answers and the evidence. The role labels are withheld during evaluation. Content can still reveal origin. A/B mapping and evaluator usage are recorded separately. Compare Both reserves one generation for the enabled judge before scheduling reviews or feedback. Quick omits Challenge. Standard omits Novelty when the dataset and other inputs would otherwise fill seven slots. The dollar target still applies. Deep offers more room. Failed or skipped evaluations are visible in Activity. Cost totals include the evaluation. The two comparison columns exclude it.
+The judge is enabled by default in the Live interface. Under Compare Both it asks the selected Gemini model to critique two randomly ordered final answers and the evidence. The role labels are withheld during evaluation. Content can still reveal origin. A/B mapping and evaluator usage are recorded separately. Compare Both reserves one generation for the enabled judge before scheduling reviews or feedback. Quick omits Challenge. Standard and Deep reserve remaining capacity for audit and revision. The dollar target still applies. Deep offers more room. Failed or skipped evaluations are visible in Activity. Cost totals include the evaluation. The two comparison columns exclude it.
 
 
 ## Reading and evaluating a run
@@ -139,7 +139,7 @@ Quality verdict opens on Overview. Select a chart or one of eight tabs to inspec
 
 Weights are scientific correctness 20%, evidence grounding 15%, novelty analysis 15%, rigor 15%, critical thinking 10%, request fulfillment 10%, actionability 10% and clarity 5%. Both sides use only dimensions with valid ratings for both answers. The weighted mean is multiplied by 20. Missing judge results are never replaced by sample scores. An extra evaluation uses one Gemini request if capacity allows. Its longer response may cost more than the previous five-rating version. Viewer and export actions do not call Gemini.
 
-## V8 research outputs
+## V8.1 research outputs
 
 Run Studio.ipynb in a fresh runtime. In Compare Both, use Blind review first if you want to vote before seeing the author labels. Research outputs displays each final answer independently or aligns both by section. The same answers and selected chart values go to the evaluator. In single-system modes only the completed report appears. Tools only produces no model-authored answer.
 
@@ -147,7 +147,7 @@ The General and Chair calls each produce a summary and eight structured sections
 
 ### How figures enter the answer
 
-With custom checks enabled, the eligible specialist sees a list of compatible local tools. It can request up to two in its normal response. The controller runs the selected Python functions, records the request and result in the event stream and passes the computed chart data to the Chair. The Chair chooses zero to two supported figures, associates each with a section and interprets the underlying values. The browser and PDF use those same numbers. An empty selection is valid. No arbitrary model code executes.
+With custom checks enabled, the eligible specialist sees a list of compatible local tools. It can request up to two in its normal response. The controller runs the selected Python functions, records the request and result in the event stream and passes the computed chart data to the Chair. The Chair chooses up to two, four or five supported figures by depth, associates each with a section and interprets the underlying values. The browser and PDF use those same numbers. An empty selection is valid. No arbitrary model code executes.
 
 Council only keeps these tools on the council side. Under Both systems the single agent stays within its one-generation budget. Python computes compatible aggregates independently and the agent chooses which to plot and interprets them in that response. Off disables research charts. Presentation charts in Quality verdict are independent. No extra model requests are added. Larger structured outputs and aggregates can increase token usage.
 
@@ -157,3 +157,13 @@ Council only keeps these tools on the council side. Under Both systems the singl
 - The publication chart uses up to six recent distinct years from retained records at tool execution. It measures the search sample only.
 
 To test, load the built-in dataset, choose Compare Both and Deep, and ask to investigate missed positives, group recall and feature timing. Enable the judge for scored comparisons. Models can decline charts when inappropriate. The activity stream shows actual selections.
+
+### V8.1 audit and interpretation
+
+Quick runs local checks. Standard and Deep request an isolated audit per completed draft when funds permit. A separate call of the configured model receives one anonymous draft and its authorized evidence. The author gets at most one targeted revision. The auditor never receives the other answer. The blind judge rates the resulting pair separately. These roles share a base model and can share biases. An audit cannot certify truth or novelty. Check remaining audit flags, particularly missing studies, inconsistent percentages and unsupported citations. The application checks IDs and withholds invalid references. It cannot establish semantic support automatically.
+
+When authorized, STAT1 computes binary metrics from actual and predicted, with class 1 positive. The majority baseline uses the observed class mix, and the Wilson recall interval assumes independent rows. Group names are masked. Numerical displays are descriptive, not proof of generalization. Literature comparisons require retrieved study excerpts. Use a public query with an index enabled for literature discovery. Metadata alone cannot establish a gap.
+
+Both author calls see compatible chart aggregates under Both systems. A selected chart is drawn locally. Seaborn handles matrices, Matplotlib renders printable plots, Plotly provides interactive bars from the authenticated Python runtime and Graphviz draws proposed workflows. Install the Graphviz dot executable if missing outside Colab. Graphs have data fallbacks. No extra visualization controls are required. Five-page exports condense long prose and references. Research outputs retains the full text.
+
+Standard and Deep cost more than V8 when the auditor or revisions run. The ledger itemizes audit and revision calls separately from the original generation. The judge has a reserved call when enabled. Budget forecasts can still stop generation. Single and council generation charts exclude separately itemized postprocessing. Never interpret a single comparison as proof of superiority.

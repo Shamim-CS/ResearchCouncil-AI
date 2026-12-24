@@ -539,7 +539,7 @@ body.present .nd .lb{font-size:14px}body.present .capt .ct{font-size:16px}body.p
 .dotDepth{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-weight:700;margin:auto}
 @media(max-width:850px){.proofGrid,.takeaways{grid-template-columns:1fr}.brief .pair{grid-template-columns:85px 1fr 55px;font-size:15px}.viewSwitch .seg{flex-wrap:wrap}.columns button{min-width:60px}}
 </style>
-</head>
+<script defer src="./studio-charts.js"></script></head>
 <body>
 <div class="app" id="app">
   <aside class="rail">
@@ -675,8 +675,8 @@ SIM.problem = 'I propose developing an explainable machine learning framework fo
 /* ---- depth presets (from the specification) ---- */
 SIM.depth = {
   quick:{label:'Quick',papers:5,calls:4,rounds:0,budget:0.03},
-  standard:{label:'Standard',papers:10,calls:7,rounds:1,budget:0.08},
-  deep:{label:'Deep',papers:25,calls:12,rounds:2,budget:0.20}
+  standard:{label:'Standard',papers:10,calls:12,rounds:1,budget:0.08},
+  deep:{label:'Deep',papers:25,calls:13,rounds:2,budget:0.20}
 };
 SIM.models = [['gemini-pro','Gemini Pro','Most capable reasoning'],['gemini-flash','Gemini Flash','Balanced speed and cost'],['gemini-flash-lite','Gemini Flash-Lite','Lowest cost']];
 SIM.providers = ['PubMed','Semantic Scholar','OpenAlex','Crossref','arXiv'];
@@ -1292,7 +1292,6 @@ const Workspace = {
       const roles=[...set,'Challenge','Chair',...(S.mode==='compare'?['Single agent']:[])];
       if(S.mode==='compare'&&S.inputs.judge){
         if(S.inputs.depth==='quick')roles.splice(roles.indexOf('Challenge'),1);
-        if(S.inputs.depth==='standard'&&roles.length===7)roles.splice(roles.indexOf('Novelty'),1);
         roles.push('Blind judge');
       }
       return roles;
@@ -1631,7 +1630,9 @@ function ingest(d){
   }
   changed=true;
  }
- if(d.msg.startsWith('Chart ')){
+ if(d.active==='Auditor'){
+    pushEvent(main,'analysis',d.msg,'Check this draft against its own evidence before judging.');
+ }else if(d.msg.startsWith('Chart ')){
    const kind=d.msg.startsWith('Chart request')?'tool_called':d.msg.startsWith('Chart result')?(d.figure?'tool_result':'tool_failed'):'analysis';
    pushEvent(mapped||main,kind,d.msg,d.figure?.note||'Local visualization tool',{figure:d.figure});
  }else if(d.msg.startsWith('Completed •')&&prior.active){
@@ -1809,7 +1810,7 @@ function sourceLink(k){
 }
 function answer(k,label){
  const a=finished?.reviews[k];if(!a)return '';
- return card('<h2 class="h2">'+esc(label)+'</h2><p>'+esc(a.summary)+'</p>'+a.findings.map(f=>f.section?'<h3>'+esc(f.section)+'</h3>'+researchItem(f):'<p><b>'+esc(f.observation)+'</b><br>'+esc(f.action)+'<br>'+f.sources.map(sourceLink).join(' ')+'</p>').join(''));
+ return card('<h2 class="h2">'+esc(label)+'</h2>'+researchMeta(a)+studies(a)+metricTable(a)+researchFigure(a.meta?.diagram)+'<p>'+esc(a.summary)+'</p>'+a.findings.map(f=>f.section?'<h3>'+esc(f.section)+'</h3>'+researchItem(f):'<p><b>'+esc(f.observation)+'</b><br>'+esc(f.action)+'<br>'+f.sources.map(sourceLink).join(' ')+'</p>').join(''));
 }
 function pairbars(x,y,max=5){
  return [x,y].map((v,j)=>'<div class="pair"><span>'+(j?'Council':'Single agent')+'</span><div><i style="width:'+100*v/max+'%;background:var(--'+(j?'multi':'single')+')"></i></div><b>'+Number(v.toFixed(4))+'</b></div>').join('')
@@ -1876,7 +1877,39 @@ function vUsage(f){
  }
  return vgrid(vbox('Quality and cost',s||'No paired judge score.'),vbox('Single agent / Council',['calls','tokens','seconds','usd'].filter(k=>a[k]!=null&&b[k]!=null).map(k=>'<b>'+(k==='usd'?'Estimated USD':k)+'</b>'+pairbars(a[k],b[k],Math.max(a[k],b[k],.000001))+(k==='usd'?'<small>$'+a.usd.toFixed(6)+' / $'+b.usd.toFixed(6)+'</small>':'')).join('')))
 }
+function researchMeta(a){
+ const m=a.meta;if(!m)return '';
+ return '<h3>'+esc(m.title)+'</h3><div class="k">'+esc(m.recommendation)+'</div>'
+}
+function metricTable(a){
+ if(!a.metrics)return '';
+ return '<div class="v7box"><b>Computed performance</b> '+sourceLink('STAT1')+Object.entries(a.metrics).map(([name,v])=>'<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>'+esc(name)+'</span><b>'+(v==null?'Undefined':esc(v)+'%')+'</b></div>').join('')+'</div>';
+}
+function studies(a){
+ return (a.meta?.studies||[]).map(v=>{const p=finished.papers.find(x=>x.id===v.source);return '<div class="v7event">'+sourceLink(v.source)+' <b>'+esc(p?.year)+' '+esc(p?.title)+'</b><p>'+esc(v.comparison)+'</p></div>'}).join('')
+}
+function plotResearch(){
+ if(!window.Plotly)return;
+ $$('[data-science]').forEach(el=>{
+  if(el.dataset.drawn||!el.clientWidth)return;
+  const g=JSON.parse(el.dataset.science);el.dataset.drawn='1';
+  const trace={type:'bar',orientation:'h',x:g.values,y:g.labels,text:g.values.map(String),textposition:'auto',marker:{color:'#5e51c9'}};
+  Plotly.newPlot(el,[trace],{margin:{l:125,r:20,t:10,b:35},paper_bgcolor:'transparent',plot_bgcolor:'transparent',font:{color:getComputedStyle(el).color},height:250,yaxis:{autorange:'reversed'}},{responsive:true,displayModeBar:false}).catch(()=>{el.textContent=g.labels.map((k,i)=>k+' '+g.values[i]).join(' · ')});
+ })
+}
 function researchFigure(g){
+ if(g?.plot_id){
+  const img=finished?.plots?.[g.plot_id];
+  const interact=window.Plotly&&['performance','shift','recall','years'].includes(g.name);
+  if(img||interact){
+   const body=interact?'<div data-science="'+esc(JSON.stringify(g))+'"></div>':'<img style="width:100%;max-height:330px;object-fit:contain" alt="'+esc(g.title)+'" src="data:image/png;base64,'+img+'">';
+   if(interact)requestAnimationFrame(plotResearch);
+   return '<figure style="margin:15px 0"><b>'+esc(g.title)+'</b>'+body+'<figcaption class="small muted">'+esc(g.note)+'</figcaption></figure>';
+  }
+ }
+ if(g?.name==='correlation')return card(g.labels.map((v,i)=>esc(v)+' · '+esc(g.values[i].join(' / '))).join('<br>'));
+ if(g?.name==='workflow')return card(g.labels.map(esc).join(' → '));
+
  if(!g)return '';
  if(g.name==='confusion')return '<figure style="margin:14px 0"><b>Confusion matrix</b><table style="width:100%;text-align:center;font-size:12px;border-spacing:5px"><thead><tr><th></th><th>Predicted 0</th><th>Predicted 1</th></tr></thead><tbody>'+[0,1].map(i=>'<tr><th>Actual '+i+'</th>'+[0,1].map(j=>'<td style="padding:10px 3px;border-radius:8px;color:#14243b;background:'+(i===j?'#ddf4ee':'#fde6dc')+'"><b style="font-size:20px">'+g.values[2*i+j]+'</b><br>'+esc(g.labels[2*i+j])+'</td>').join('')+'</tr>').join('')+'</tbody></table><figcaption class="small muted">'+esc(g.note)+'</figcaption></figure>';
  const top=g.name==='recall'?100:Math.max(1,...g.values);
@@ -1894,10 +1927,10 @@ const Outputs={tab:'Both',render(){
  const tabs=keys.length===2?[...keys,'Both']:keys;
  const grid=fn=>'<div class="'+(visible.length===2?'v7grid':'')+'">'+visible.map((k,i)=>'<div class="v7box" style="border-top:3px solid var(--'+(k==='Chair'?'multi':'single')+')"><div class="k" style="margin-bottom:9px">'+names[k]+'</div>'+fn(f.reviews[k],k,i)+'</div>').join('')+'</div>';
  let h=resultCSS+'<div class="v7tabs">'+tabs.map(k=>'<button class="btn '+(this.tab===k||tabs.length===1?'sel':'')+'" data-output="'+k+'">'+names[k]+'</button>').join('')+'</div>';
- h+='<details class="adv"><summary>Research question</summary>'+esc(f.task)+'</details><h2 class="h2">Executive summary</h2>'+grid((a,k)=>'<p style="line-height:1.65;margin-bottom:14px">'+esc(a.summary)+'</p>'+pdfButton(names[k]+'.pdf','Read PDF'));
+ h+='<details class="adv"><summary>Research question</summary>'+esc(f.task)+'</details><h2 class="h2">Executive summary</h2>'+grid((a,k)=>researchMeta(a)+'<p style="line-height:1.65;margin-bottom:14px">'+esc(a.summary)+'</p>'+pdfButton(names[k]+'.pdf','Read PDF')+'<details class="adv"><summary>Quality audit · '+esc(f.audits?.[k]?.status)+'</summary>'+[...(f.audits?.[k]?.corrections||[]),...(f.audits?.[k]?.remaining||[])].map(c=>'<p>'+esc(c)+'</p>').join('')+'</details>');
  const sections=[...new Set(visible.flatMap(k=>f.reviews[k].findings.map(x=>x.section)))];
- for(const s of sections)h+='<h2 class="h2" style="margin:20px 0 10px">'+esc(s)+'</h2>'+grid(a=>a.findings.filter(x=>x.section===s).map(researchItem).join('')||'No finding supplied.');
- h+='<h2 class="h2" style="margin:20px 0 10px">References</h2>'+grid(a=>[...new Set(a.findings.flatMap(x=>x.sources))].map(id=>'<p>'+sourceLink(id)+' '+esc(f.papers.find(p=>p.id===id)?.title||'')+'</p>').join('')||'No cited records.');
+ for(const s of sections)h+='<h2 class="h2" style="margin:20px 0 10px">'+esc(s)+'</h2>'+grid(a=>(a.findings.filter(x=>x.section===s).map(researchItem).join('')||'No finding supplied.')+(s==='Statistical analysis'?metricTable(a):s==='Literature review'?studies(a):s==='Improved proposal'?researchFigure(a.meta?.diagram):''));
+ h+='<h2 class="h2" style="margin:20px 0 10px">References</h2>'+grid(a=>[...new Set([...a.findings.flatMap(x=>x.sources),...(a.meta?.studies||[]).map(v=>v.source)])].map(id=>'<p>'+sourceLink(id)+' '+esc(f.papers.find(p=>p.id===id)?.title||'')+'</p>').join('')||'No cited records.');
  el.innerHTML=wrap('Research outputs',h);
  $$('[data-output]',el).forEach(b=>b.onclick=()=>{this.tab=b.dataset.output;this.render()})
 }};

@@ -69,6 +69,13 @@ def install(app):
                    for p in ('','unsecure-')):
             raise HTTPException(401,'Sign in through the Gradio home page')
 
+    @app.get('/studio-charts.js')
+    def plotly_bundle(request:Request):
+        authorize(request)
+        from plotly.offline import get_plotlyjs
+        from fastapi.responses import Response
+        return Response(get_plotlyjs(),media_type='application/javascript')
+
     @app.get('/studio-live')
     def page(request:Request):
         authorize(request)

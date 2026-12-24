@@ -343,54 +343,79 @@ def final_pdf(r,key,path):
         text(42,712,label,21,ink,True)
         text(42,25,'AI review  /  Verify claims against originals. Full text in Research Outputs.',9,muted)
         text(545,25,c.getPageNumber(),10,accent,True)
-    def chart(fig,y):
-        text(44,y,fig['title'],11,accent,True)
-        values=fig['values']
-        if fig['name']=='confusion':
-            for j in range(2):
-                text(224+j*174,y-17,'Predicted '+str(j),9,muted,True)
-                text(54,y-45-j*35,'Actual '+str(j),10,ink,True)
-                for i in range(2):
-                    x=161+174*i
-                    yy=y-55-j*35
-                    c.setFillColor(colors.HexColor('#DDF4EE' if i==j else '#FDE6DC'))
-                    c.roundRect(x,yy,169,31,4,fill=1,stroke=0)
-                    text(x+7,yy+11,fig['labels'][2*j+i],9,ink)
-                    text(x+121,yy+10,values[2*j+i],11,ink,True,45)
-            text(44,y-106,fig['note'],9,muted,False,510,2)
-            return
-        m=100 if fig['name']=='recall' else max(1,max(values))
-        for i,(name,v) in enumerate(zip(fig['labels'],values)):
-            yy=y-18-15*i
-            text(44,yy,name,9,muted,False,132)
-            for width,color in [(325,'#E7EBF5'),(325*v/m,accent)]:
-                c.setFillColor(colors.HexColor(color))
-                c.rect(180,yy,width,8,stroke=0,fill=1)
-            text(515,yy,v,9,ink,True,53)
-        text(44,y-117,fig['note'],9,muted,False,510,2)
-    items=a['findings']
-    for start in range(0,max(1,len(items[:8])),2):
-        page('Executive summary' if not start else ['','Study design','Results and risks','Research direction'][start//2])
-        text(42,683,a['summary'] if not start else r['task'],11,muted,False,520,5)
-        for j,item in enumerate(items[start:start+2]):
-            y=590-273*j
-            text(42,y,item.get('section','Finding'),15,accent,True)
-            text(42,y-23,item['observation']+' '+item['action'],10,ink,False,520,6)
-            text(42,y-111,'Sources  /  '+(', '.join(item['sources']) or 'No linked source'),9,muted)
-            if item.get('figure'):chart(item['figure'],y-133)
-        c.showPage()
-    refs=list(dict.fromkeys(k for x in items for k in x['sources']))
-    if refs:
-        page('References')
-        papers={p['id']:p for p in r['papers']}
-        step=min(50,624/len(refs))
-        for i,k in enumerate(refs):
-            yy=673-step*i
-            src=papers.get(k,{})
-            label=src.get('title') or {'CHECKS':'Local audit checks','DATA':'Submitted dataset'}.get(k,'Uploaded PDF excerpt')
-            text(42,yy,k,9,accent,True,70)
-            text(116,yy,label,9,ink,False,450,2 if step>=30 else 1)
-            url=src.get('url','')
-            if re.match('^https?://',url or '',re.I):c.linkURL(url,(115,yy-step+11,567,yy+10),relative=0)
+    import base64, io
+    from reportlab.lib.utils import ImageReader
+    meta=a.get('meta',{})
+    papers={v['id']:v for v in r['papers']}
+    def ref(x,y,k,width=95):
+        src=papers.get(k,{})
+        text(x,y,k,9,accent,True,width)
+        url=src.get('url') or ''
+        if re.match('^https?://',url,re.I):c.linkURL(url,(x,y-2,x+width,y+10),relative=0)
+    def panel(x,y,w,h):
+        c.setFillColor(colors.HexColor('#F0F5F9'))
+        c.roundRect(x,y,w,h,8,fill=1,stroke=0)
+    def chart(g,y):
+        text(42,y,g['title'],11,accent,True)
+        img=r.get('plots',{}).get(g.get('plot_id'))
+        if img:
+            c.drawImage(ImageReader(io.BytesIO(base64.b64decode(img))),42,y-129,520,120,preserveAspectRatio=True)
+        else:
+            for j,(label,v) in enumerate(zip(g['labels'],g['values'])):
+                text(48,y-16-j*14,str(label)+'   '+str(v),9)
+            if not g['values']:text(48,y-32,' / '.join(g['labels']),10,ink,False,500,3)
+        text(42,y-142,g['note'],9,muted,False,520,2)
+    page('Research assessment')
+    text(42,679,meta.get('title') or r['task'],16,ink,True,520,3)
+    panel(42,563,524,49)
+    text(57,582,meta.get('recommendation','Review'),15,accent,True)
+    text(42,532,a['summary'],12,ink,False,520,13)
+    stats=r.get('evidence',{}).get('STAT1',{}) if key=='Chair' or r.get('shared_tools') else {}
+    m=stats.get('percent',{})
+    if m:
+        for i,name in enumerate(['Accuracy','Majority baseline','Recall']):
+            x=42+177*i
+            panel(x,228,166,74)
+            text(x+12,279,name,11,muted)
+            text(x+12,245,str(m[name])+'%' if m[name]!=None else 'Undefined',18,accent,True)
+        text(42,210,'STAT1   /   '+stats['scope']+'   /   '+str(stats['n'])+' valid binary predictions',9,muted)
+        text(42,189,'  /  '.join(k+' '+(str(v)+'%' if v is not None else 'undefined') for k,v in m.items() if k not in ('Accuracy','Recall','Majority baseline')),9,muted,False,520,2)
+    audit=r.get('audits',{}).get(key,{})
+    text(42,149,'Quality review   /   '+audit.get('status','Unavailable'),12,accent,True)
+    text(42,128,' '.join(audit.get('remaining',[])) or 'Check substantive claims against primary evidence. Automated checks are limited.',10,muted,False,520,6)
+    c.showPage()
+    for n,(title,indexes) in enumerate([('Prior work and novelty',[0,1]),('Data and statistical analysis',[2,4]),('Risks and experimental design',[5,3]),('Improved research proposal',[6,7])]):
+        page(title)
+        y=677
+        items=[a['findings'][i] for i in indexes if i<len(a['findings'])]
+        study=meta.get('studies',[])[:3] if n==0 else []
+        diagram=meta.get('diagram') if n==3 else None
+        refs=list(dict.fromkeys(k for item in a['findings'] for k in item['sources']))[:5] if n==3 else []
+        figs=sum(bool(x.get('figure')) for x in items)+bool(diagram)
+        available=615-figs*169-len(study)*51-len(refs)*15
+        height=available/2
+        for item in items:
+            text(42,y,item.get('section','Finding'),14,accent,True)
+            prose=item['observation']+' '+item['action']
+            size=11
+            while size>9 and len(simpleSplit(prose,FONT,size,520))*(size+4)>height-61:size-=.5
+            text(42,y-22,prose,size,ink,False,520,max(1,int((height-55)/(size+4))))
+            for j,k in enumerate(item['sources'][:8]):ref(42+j*65,y-height+22,k,61)
+            y-=height
+            if item.get('figure'):
+                chart(item['figure'],y)
+                y-=169
+        for v in study:
+            k=v['source']
+            panel(42,y-36,522,47)
+            ref(48,y-7,k,38)
+            text(91,y-4,papers[k]['year']+'  '+papers[k]['title'],9,ink,True,462)
+            text(91,y-18,v['comparison'],9,muted,False,462,2)
+            y-=51
+        if diagram:chart(diagram,y);y-=169
+        for k in refs:
+            ref(42,y,k,63)
+            text(110,y,papers.get(k,{}).get('title') or {'STAT1':'Python statistical analysis','DATA':'Uploaded dataset','CHECKS':'Local dataset checks'}.get(k,'Submitted document'),9,muted,False,451)
+            y-=15
         c.showPage()
     c.save()

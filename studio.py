@@ -2,18 +2,18 @@
 import json, os, tempfile, time
 from pathlib import Path
 from html import escape
-import reporting, secrets, live, figures
+import science, reporting, secrets, live, figures
 from evidence import PROVIDERS, Library, collect, extract, audit
 from council import RUBRIC, Gemini, context, report, ROLES
 
-NAMES=dict(Evaluator='Optional AI evaluation',Literature='Literature Researcher',Novelty='Novelty Investigator',
+NAMES=dict(Auditor='Report quality auditor',Evaluator='Optional AI evaluation',Literature='Literature Researcher',Novelty='Novelty Investigator',
            Methods='Methodology Expert',Statistics='Statistical Analyst',
            Challenge='Adversarial Reviewer',Chair='Meta-Reviewer',General='Single Agent')
 MODES=['Multi-Agent','Single Agent','Compare Both','Tools only']
 DEPTHS={
     'Quick': dict(papers=5,calls=4,rounds=0,budget=0.03),
-    'Standard': dict(papers=10,calls=7,rounds=1,budget=0.08),
-    'Deep': dict(papers=25,calls=12,rounds=2,budget=0.20),
+    'Standard': dict(papers=10,calls=12,rounds=1,budget=0.08),
+    'Deep': dict(papers=25,calls=13,rounds=2,budget=0.20),
 }
 
 def estimate(prompt,output,rates):
@@ -127,8 +127,19 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
         yield event('One call reserved for the blind judge' + (f' • {deferred} omitted at {depth} depth' if deferred else ''))
     yield from lookup(query)
     if not r['papers']: yield event('No external records. Novelty remains unverified.')
+    stats=science.metrics(frame) if scope!='Off' and (mode!='Single Agent' or scope=='Both systems') else {}
+    if stats:
+        r['tools']['Statistical analysis']='Complete'
+        yield event('Python statistics • '+str(stats.get('n','split'))+' observations • STAT1')
+    extra=science.options(frame,stats) if stats or r['checks'] else {}
     chart_results={}
-    def run_group(group,label):
+    drafts={}
+    r['audits']={}
+    r['shared_tools']=scope=='Both systems'
+    plan={'Quick':('400-600',2),'Standard':('700-1000',4),'Deep':('1000-1500',5)}[depth]
+    def local_check(k):
+        return science.check(r['reviews'][k],drafts[k]['evidence'])
+    def run_group(group,label,target=None,revision=False):
         client=factory(model)
         started=time.monotonic()
         queue=list(group)
@@ -137,20 +148,28 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             role=queue.pop(0)
             prior={} if role in ('General','Methods','Statistics','Literature') else r['reviews'].copy()
             evidence=r['evidence'].copy()
-            if role=='General' and scope=='Council only': evidence.pop('CHECKS',None)
+            if role=='General' and scope=='Council only':
+                evidence.pop('CHECKS',None)
+                evidence.pop('STAT1',None)
+            if stats and (role!='General' or scope=='Both systems'):evidence['STAT1']=stats
             packet=dict(proposal=topic,evidence=evidence,committee=prior)
             eligible=scope!='Off' and (role!='General' or scope=='Both systems')
-            options=figures.available(frame,r['papers']) if eligible else []
+            options=figures.available(frame,r['papers'])+list(extra) if eligible else []
             if role in ('Literature','Statistics','Methods','Challenge') and options:
                 packet['chart_tools']=[k for k in options if k not in chart_results]
             if role in ('Chair','General'):
                 packet['final_report']=True
-                if role=='General':
-                    # A single generation sees independent, locally computed aggregates.
-                    available={k:v for k in options if (v:=figures.draw(k,frame,r['papers']))}
-                else:
-                    available=chart_results
+                available={k:v for k in options if (v:=extra.get(k) or figures.draw(k,frame,r['papers']))}
                 packet['chart_results']=available
+                if role=='Chair':
+                    packet['specialist_selections']=list(chart_results)
+                packet['report_plan']=dict(words_if_supported=plan[0],max_figures=plan[1])
+                if revision:
+                    packet=dict(drafts[role],draft=r['reviews'][role],corrections=r['audits'][role]['corrections'])
+                    available=packet['chart_results']
+                else:drafts[role]=packet
+            if role=='Auditor':
+                packet=dict(proposal=topic,evidence=drafts[target]['evidence'],draft=r['reviews'][target],local_flags=local_check(target))
             if role=='Evaluator':
                 pair=['General','Chair']
                 secrets.SystemRandom().shuffle(pair)
@@ -159,6 +178,18 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             # Local forecast avoids a separate paid or metered token-count request.
             prompt_guess=600+len(json.dumps(packet,ensure_ascii=False).encode())//3
             forecast=estimate(prompt_guess,3000 if role=='Evaluator' else 1500,rates)
+            if role in ('Chair','General') and r['depth']!='Quick':
+                forecast=estimate(prompt_guess,2400 if r['depth']=='Standard' else 3500,rates)
+            if target:
+                hold=reserve_judge
+                if hold:
+                    size=len(json.dumps([r['reviews'].get(k) for k in ('General','Chair')]).encode())+len(json.dumps(r['evidence']).encode())
+                    judge_cost=estimate(1200+size//3,3200,rates)
+                else:judge_cost=0
+                forecast=estimate(prompt_guess,3500 if revision else 900,rates)
+                if r['calls']+hold>=limits['calls'] or forecast+judge_cost>r['remaining_usd']:
+                    yield event('Optional '+('revision' if revision else 'audit')+' skipped for '+target+' • preserving judge budget')
+                    return
             if r['calls']>=limits['calls'] or forecast>r['remaining_usd']:
                 if role=='Evaluator':
                     r.pop('judge_map',None)
@@ -169,7 +200,13 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 return
             yield event(f'Running • {NAMES[role]} • projected ${forecast:.5f}',role)
             previous=client.tokens
-            result=client(role,packet)
+            try:
+                result=client(role,packet)
+            except Exception as exc:
+                if not target:raise
+                result=None
+                r['audits'][target]['status']='Optional call failed • draft preserved'
+                yield event('Optional quality check failed • '+type(exc).__name__+' • draft preserved')
             if role=='Evaluator' and hasattr(result,'A'):
                 by_role={key:getattr(result,letter).model_dump() for key,letter in zip(pair,'AB')}
                 scores={k.capitalize():[by_role[key][k] for key in ('General','Chair')] for k in by_role['General']}
@@ -207,10 +244,22 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                                     total=total or None,estimated_usd=cost,approximate_tokens=prompt is None or not total))
             r['estimated_usd']=round(r['estimated_usd']+cost,9)
             r['remaining_usd']=max(0,round(limits['budget']-r['estimated_usd'],9))
+            if target:
+                elapsed=time.monotonic()-started
+                r['usage'][label]=dict(seconds=round(elapsed,2),calls=client.calls,tokens=client.tokens or None,usd=cost)
+                r['calls']=len(r['ledger'])
+                r['tokens']=sum(u['tokens'] or 0 for u in r['usage'].values())
+                if result is None:return
+                if role=='Auditor':
+                    audit=r['audits'][target]
+                    audit['corrections']=list(dict.fromkeys(audit['flags']+list(getattr(result,'corrections',[])[:5])))
+                    audit['status']='Revision requested' if getattr(result,'revise',False) or any(not x.startswith('No linked') for x in audit['flags']) and hasattr(result,'revise') else 'Checked'
+                    yield event('Quality auditor • '+target+' • '+audit['status'])
+                    return
             for name in dict.fromkeys(getattr(result,'charts',[])[:2]):
                 if name not in packet.get('chart_tools',[]):continue
                 yield event('Chart request • '+NAMES[role]+' → '+name,role)
-                fig=figures.draw(name,frame,r['papers'])
+                fig=extra.get(name) or figures.draw(name,frame,r['papers'])
                 if fig:
                     chart_results[name]=fig
                     r['figures'][name]=dict(fig,requested_by=role)
@@ -228,13 +277,30 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 name=finding.pop('chart','')
                 if packet.get('final_report'):
                     finding['section']=figures.SECTIONS[index] if index<len(figures.SECTIONS) else 'Additional finding'
-                    if name in available and name not in selected and len(selected)<2:
+                    if name in available and name not in selected and len(selected)<plan[1]:
                         finding['figure']=available[name]
                         selected.append(name)
                         r['current_chart']=available[name]
                         yield event('Chart selected • '+NAMES[role]+' → '+available[name]['title'],role)
                 checked.append(finding)
-            r['reviews'][role]=dict(summary=result.summary,findings=checked)
+            review=dict(summary=result.summary,findings=checked)
+            if hasattr(result,'meta'):
+                meta=result.meta.model_dump()
+                meta['studies']=[v for v in meta['studies'] if v['source'] in evidence and v['source'].startswith('S') and v['source'][1:].isdigit() and evidence[v['source']].get('excerpt')!='METADATA ONLY'][:3]
+                if not any(k.startswith('S') and k[1:].isdigit() and v.get('excerpt') not in ('METADATA ONLY',None,'') for k,v in evidence.items()):
+                    checked[0].update(observation='No external study excerpts were available. Prior work and originality remain unverified.',action='Search relevant indexes and verify the closest studies.',sources=[])
+                    checked[0].pop('figure',None)
+                if stats and eligible and stats.get('percent'):
+                    review['metrics']=stats['percent']
+                workflow=[v.strip()[:30] for v in meta.pop('workflow')[:5] if v.strip()]
+                if len(workflow)>=3 and len(selected)<plan[1] and eligible:
+                    meta['diagram']=dict(name='workflow',title='Proposed workflow',labels=workflow,values=[],note='Proposed design, not an executed experiment.')
+                review['meta']=meta
+            if revision and len(checked)<len(r['reviews'][role]['findings']):
+                yield event('Incomplete revision • draft retained')
+                return
+            r['reviews'][role]=review
+            if revision:r['audits'][role]['status']='Revised once'
             r['usage'][label]=dict(seconds=round(time.monotonic()-started,2),calls=client.calls,tokens=client.tokens or None,
                                    usd=sum(x['estimated_usd'] for x in r['ledger'] if x['group']==label))
             r['calls']=len(r['ledger'])
@@ -251,6 +317,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 yield from lookup(q)
                 # Reserve Chair and, in Compare Both, the independent baseline.
                 spare=limits['calls']-r['calls']-len(queue)-int('General' in roles)-reserve_judge
+                if r['depth']!='Quick':spare-=2*sum(k in roles for k in ('General','Chair'))
                 if spare > 0:
                     r['reviews']['First challenge' if r['rounds']==1 else 'Second challenge']=r['reviews'].pop('Challenge')
                     queue[:0]=(['Novelty'] if spare>=2 else [])+['Challenge']
@@ -258,11 +325,33 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                     yield event('Chair will assess new evidence directly within the call limit')
     if 'Chair' in roles: yield from run_group([x for x in roles if x!='General'],'Council')
     if 'General' in roles and not r['partial']: yield from run_group(['General'],'Single')
+    if stats:r['evidence']['STAT1']=stats
+    for k in drafts:
+        if k not in r['reviews']:continue
+        r['audits'][k]=dict(status='Local checks only',flags=local_check(k),corrections=[])
+        if depth!='Quick' and not r['partial']:
+            yield from run_group(['Auditor'],'Audit '+k,target=k)
+    for k,checks in r['audits'].items():
+        if checks['status']=='Revision requested':
+            yield from run_group([k],'Revision '+k,target=k,revision=True)
+        checks['remaining']=local_check(k)
     if advanced and mode=='Compare Both' and not r['partial']:
         if r['calls']<limits['calls']:
             yield from run_group(['Evaluator'],'Evaluation')
         else:
             yield event('Optional evaluation skipped • no remaining call allowance')
+    r['plots']={}
+    for k in ('General','Chair'):
+        a=r['reviews'].get(k,{})
+        for fig in [x.get('figure') for x in a.get('findings',[])]+[a.get('meta',{}).get('diagram')]:
+            if not fig:continue
+            name=fig['name']
+            plot_id=k+'-'+name
+            lib='Graphviz' if name=='workflow' else 'Seaborn' if name in ('confusion','correlation') else 'Matplotlib'
+            yield event(k+' • '+lib+' • '+fig['title'])
+            fig['plot_id']=plot_id
+            r['plots'][plot_id]=science.render(fig)
+            if not r['plots'][plot_id]:yield event('Plot renderer unavailable • use chart values')
     r['done']=True
     yield event('Partial • budget stop. See Activity.' if r['partial'] else 'Complete • verify every claim against its original source')
 
@@ -316,8 +405,11 @@ def display(r):
         for key,filename in [('General','Single Agent.pdf'),('Chair','Council.pdf')]:
             if key in r['reviews']:
                 path=folder/filename
-                reporting.final_pdf(r,key,path)
-                files.append(str(path))
+                try:
+                    reporting.final_pdf(r,key,path)
+                    files.append(str(path))
+                except Exception as exc:
+                    r['events'].append(filename+' unavailable • '+type(exc).__name__)
         for filename,body in [('Review.txt',r['depth']+' | Estimated USD '+str(r['estimated_usd'])+' | '+r['events'][-1]+'\n'+r['task']+'\n'+r.get('judge_map','')+'\n'+report(r)+'\n'+json.dumps(r['usage'])),('Evidence.json',json.dumps(r,indent=2,ensure_ascii=False))]:
             path=folder/filename
             path.write_text(body,encoding='utf8')
@@ -420,7 +512,7 @@ def build():
         gr.HTML('<div class="rc"><small>RESEARCHCOUNCIL AI / STUDIO</small><h2>What would you like to investigate?</h2>Live Studio 4 · Start with any combination of a question, papers and data.</div>')
         with gr.Tab('Research workspace'):
             depth=gr.Radio(list(DEPTHS),value='Standard',label='Research depth',
-                info='Papers / Gemini calls / feedback rounds / USD target · Quick 5/4/0/$0.03 · Standard 10/7/1/$0.08 · Deep 25/12/2/$0.20')
+                info='Papers / Gemini calls / feedback rounds / USD target · Quick 5/4/0/$0.03 · Standard 10/12/1/$0.08 · Deep 25/13/2/$0.20')
             gr.Markdown('Targets use estimated paid rates, not billing caps. Compare Both shares one budget. Follow-up searches require opt-in.')
             mode=gr.Radio(MODES,value='Tools only',label='Review mode')
             with gr.Row():

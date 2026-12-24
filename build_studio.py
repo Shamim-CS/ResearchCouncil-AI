@@ -16,7 +16,7 @@ cell("""import os,sys,tempfile
 os.chdir(tempfile.mkdtemp(prefix='studio-'))
 sys.path.insert(0,os.getcwd())
 os.environ['GRADIO_ANALYTICS_ENABLED']='False'""")
-for f in ['requirements.txt','evidence.py','council.py','reporting.py','figures.py','live.py','studio.py','bridge.py','test_council.py','test_studio.py','test_live.py','test_bridge.py']:
+for f in ['requirements.txt','evidence.py','council.py','reporting.py','figures.py','science.py','live.py','studio.py','bridge.py','test_council.py','test_studio.py','test_live.py','test_bridge.py','test_science.py']:
     if f=='evidence.py':
         cell('%pip -q install -r requirements.txt')
         cell('## 2 · Collect evidence\nRead extract and audit to see how Python computes facts without asking the model to guess.',True)
@@ -40,7 +40,7 @@ Path('attendance.csv').write_text('week,attendance,quiz\\n1,80,6\\n2,70,5\\n3,95
 from google.colab import files
 # Optional sample download
 # files.download('attendance.csv')""")
-cell("## 7 · Open the live V8 workspace\nSign in at the share link with the temporary credentials. Use **Try a dataset · no key** and check the sharing notice to test locally. For comparison, load the readmission example, choose Deep, check providers and Gemini settings, then start. Playback controls affect the visualization only. Use PDFs in the top bar to read papers and reports without downloading. Open Research outputs for named reports and embedded figures. For a blind comparison, vote before reading the named reports.",True)
+cell("## 7 · Open the live V8.1 workspace\nSign in at the share link with the temporary credentials. Use **Try a dataset · no key** and check the sharing notice to test locally. For comparison, load the readmission example, choose Deep, check providers and Gemini settings, then start. Playback controls affect the visualization only. Use PDFs in the top bar to read papers and reports without downloading. Open Research outputs for named reports and embedded figures. For a blind comparison, vote before reading the named reports.",True)
 cell("""import secrets,bridge
 password=secrets.token_urlsafe(18)
 print('Username: researcher   Temporary password:',password)
