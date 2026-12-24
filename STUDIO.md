@@ -26,7 +26,7 @@ In Compare Both the independent reviewer receives the final shared public papers
 4. Repeat with public search terms and a selected provider. If you allow generated queries, Gemini can generate the first phrase when terms are empty, plus up to two Standard or three Deep follow-ups. A lexical filter removes some unrelated records. Review the cited excerpts manually. Inputs go to Gemini even with indexes disabled in model modes.
 5. Inspect audit status separately from the judge score. Incomplete indicates missing sections or interrupted work. Provisional indicates unresolved checks, missing literature or missing independent clearance, including Quick runs. Checks passed means the configured checks found no outstanding issue. It does not certify scientific validity. The judge can still give low ratings. No points are added for agent count.
 
-The local extractor accepts selected English F1 constructions with explicit decimal pairs and an F1 marker on the same page or in the proposal. Ambiguous ranges, tables, other metrics and unusual language may be missed or misinterpreted. Check the source passage and direction. The reported chart is a logged fallback when the statistical section has space and no agent-selected figure. The PDF provides a numerical table even with charts off. Quick author PDFs use up to three pages, Standard and Deep up to five. Long prose and references may be condensed. Use the on-screen report for complete wording.
+The local extractor accepts selected English F1 constructions with explicit decimal pairs and an F1 marker on the same page or in the proposal. Ambiguous ranges, tables, other metrics and unusual language may be missed or misinterpreted. Check the source passage and direction. The reported chart is a logged fallback when the statistical section has space and no agent-selected figure. The PDF provides a numerical table even with charts off. Both final reports use 6 pages for Quick, 8 for Standard and 10 for Deep. Long prose and references may be condensed. Use the on-screen report for complete wording.
 
 ## Live V3.3 interface · walkthrough
 
@@ -171,7 +171,16 @@ Weights are scientific correctness 20%, evidence grounding 15%, novelty analysis
 
 Run Studio.ipynb in a fresh runtime. In Compare Both, use Blind review first if you want to vote before seeing the author labels. Research outputs displays each final answer independently or aligns both by section. The same answers and selected chart values go to the evaluator. In single-system modes only the completed report appears. Tools only produces no model-authored answer.
 
-The General and Chair calls each produce a summary and eight structured sections. Local code builds the source register from their citations. The application checks evidence IDs, selected numeric claims, repeated observations and study excerpt availability. The linked records still need verification. Report and the PDF reader include Single Agent.pdf and Council.pdf when those answers exist. Each has at most five pages. The screen retains the full text if a long section is shortened for print.
+The General and Chair calls each produce a summary and eight structured sections. Local code builds the source register from their citations. The application checks evidence IDs, selected numeric claims, repeated observations and study excerpt availability. The linked records still need verification. Report and the PDF reader include Single Agent.pdf and Council.pdf when those answers exist. Both use the same page plan and an 18-point current page / total page footer. The existing depth selector controls length.
+
+| Depth | Pages | Layout between the assessment and evidence register |
+|---|---:|---|
+| Quick | 6 | Four paired sections covering all eight research topics |
+| Standard | 8 | Paired literature and novelty, four individual analyses, paired contributions and proposal |
+| Deep | 10 | One page per research topic |
+
+The first page includes a decision and summary. The final page lists audit issues and references. For Quick it also includes the reported F1 table when available. Select a linked study ID to open its source. The page layout runs locally without extra model requests. Executive, Scientific and Technical exports retain their previous lengths.
+ The screen retains the full text if a long section is shortened for print.
 
 ### How figures enter the answer
 

@@ -79,6 +79,6 @@ class ScienceTests(unittest.TestCase):
             self.assertEqual(r['audits'][key]['revisions'],3)
         for name in ['Council.pdf','Single Agent.pdf']:
             with pymupdf.open(stream=base64.b64decode(response['downloads'][name]),filetype='pdf') as pdf:
-                self.assertTrue(2<=len(pdf)<=5)
+                self.assertEqual(len(pdf),10)
                 self.assertIn('Majority baseline',pdf[0].get_text())
                 self.assertIn('Confusion matrix',''.join(page.get_text() for page in pdf))

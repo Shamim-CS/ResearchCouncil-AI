@@ -113,7 +113,7 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(len(files),7)
             for file in files[3:5]:
                 with pymupdf.open(file) as doc:
-                    self.assertLessEqual(len(doc),5)
+                    self.assertEqual(len(doc),10)
                     body=' '.join(p.get_text() for p in doc)
                     self.assertIn('Observation 7',body)
                     self.assertEqual('Confusion matrix' in body,bool(observations['Chair' if Path(file).stem=='Council' else 'General']))

@@ -40,7 +40,7 @@ Path('attendance.csv').write_text('week,attendance,quiz\\n1,80,6\\n2,70,5\\n3,95
 from google.colab import files
 # Optional sample download
 # files.download('attendance.csv')""")
-cell("## 7 · Open the live V9.1 workspace\nSign in at the share link with the temporary credentials. Use **Try a dataset · no key** and check the sharing notice to test locally. For comparison, load the readmission example, choose Deep, check providers and Gemini settings, then start. Playback controls affect the visualization only. Use PDFs in the top bar to read papers and reports without downloading. Open Research outputs for named reports and embedded figures. For a blind comparison, vote before reading the named reports.",True)
+cell("## 7 · Open the live V9.1 workspace\nSign in at the share link with the temporary credentials. Use **Try a dataset · no key** and check the sharing notice to test locally. For comparison, load the readmission example, choose Deep, check providers and Gemini settings, then start. Playback controls affect the visualization only. Use PDFs in the top bar to read papers and reports without downloading. Open Research outputs for named reports and embedded figures. Both final PDFs have large page numbers and use 6 pages for Quick, 8 for Standard and 10 for Deep. For a blind comparison, vote before reading the named reports.",True)
 cell("""import secrets,bridge
 password=secrets.token_urlsafe(18)
 print('Username: researcher   Temporary password:',password)

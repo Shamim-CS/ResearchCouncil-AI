@@ -345,7 +345,9 @@ def final_pdf(r,key,path):
         text(42,750,'RESEARCHCOUNCIL   /   '+title.upper(),11,accent,True)
         text(42,712,label,21,ink,True)
         text(42,25,'AI review  /  Verify claims against originals. Full text in Research Outputs.',9,muted)
-        text(545,25,c.getPageNumber(),10,accent,True)
+        c.setFillColor(colors.HexColor(accent))
+        c.setFont(BOLD,18)
+        c.drawRightString(568,23,f'{c.getPageNumber()} / {total}')
     import base64, io
     from reportlab.lib.utils import ImageReader
     meta=a.get('meta',{})
@@ -358,81 +360,127 @@ def final_pdf(r,key,path):
     def panel(x,y,w,h):
         c.setFillColor(colors.HexColor('#F0F5F9'))
         c.roundRect(x,y,w,h,8,fill=1,stroke=0)
-    def chart(g,y):
-        text(42,y,g['title'],11,accent,True)
-        img=r.get('plots',{}).get(g.get('plot_id'))
-        if img:
-            c.drawImage(ImageReader(io.BytesIO(base64.b64decode(img))),42,y-129,520,120,preserveAspectRatio=True)
-        else:
-            for j,(label,v) in enumerate(zip(g['labels'],g['values'])):
-                text(48,y-16-j*14,str(label)+'   '+str(v),9)
-            if not g['values']:text(48,y-32,' / '.join(g['labels']),10,ink,False,500,3)
-        text(42,y-142,g['note'],9,muted,False,520,2)
+    from figures import SECTIONS
+    groups={
+        'Quick':[(0,1),(2,3),(4,5),(6,7)],
+        'Standard':[(0,1),(2,),(3,),(4,),(5,),(6,7)],
+        'Deep':[(i,) for i in range(8)]
+    }[r['depth']]
+    total=len(groups)+2
     audit=r.get('audits',{}).get(key,{})
     findings=a['findings']
     refs=list(dict.fromkeys([k for item in findings for k in item['sources']]+[v['source'] for v in meta.get('studies',[])]))
     pilot=r.get('evidence',{}).get('PILOT',[])
     if pilot and 'PILOT' not in refs:refs.append('PILOT')
-    labels={'STAT1':'Python statistical analysis','DATA':'Uploaded dataset','CHECKS':'Local dataset checks','PILOT':'User-reported comparisons. Original predictions unverified.'}
-    def layout(size,limit):
-        blocks=[]
-        def prose(label,value,cap=limit,ids=()):
-            lines=min(cap,max(1,len(simpleSplit(' '.join(value.split()),FONT,size,520))))
-            blocks.append(('text',28+lines*(size+4)+(18 if ids else 0),(label,value,lines,ids)))
-        prose(meta.get('title') or 'Executive summary',a['summary'],min(12,limit))
-        m=a.get('metrics',{})
-        if m:prose('Calculated metrics · STAT1','    /    '.join(k+' '+(str(v)+'%' if v!=None else 'undefined') for k,v in m.items()),4)
-        if pilot:
-            blocks.append(('pilot',32+len(pilot)*18,pilot))
-        for idx,item in enumerate(findings):
-            prose(item.get('section','Finding'),item['observation']+'  '+item['action'],limit,item['sources'][:8])
-            if item.get('figure'):blocks.append(('chart',181,item['figure']))
-            if idx==0:
-                for study in meta.get('studies',[]):
-                    prose('Comparison · '+study['source'],study['comparison'],3)
-        if meta.get('diagram'):blocks.append(('chart',181,meta['diagram']))
-        if refs:blocks.append(('refs',28+16*min(10,len(refs)),refs[:10]))
-        pages=[[]]
-        left=549
-        for block in blocks:
-            if block[1]>left:
-                pages.append([])
-                left=633
-            pages[-1].append(block)
-            left-=block[1]
-        return pages
-    maximum=3 if r['depth']=='Quick' else 5
-    for size,limit in [(11,24),(10,18),(9,15),(9,10),(9,7),(9,5),(9,3),(9,2)]:
-        pages=layout(size,limit)
-        if len(pages)<=maximum:break
-    for n,blocks in enumerate(pages[:maximum]):
-        page('Research assessment' if not n else 'Research analysis')
-        y=676
-        if not n:
-            panel(42,611,524,78)
-            text(54,665,audit.get('status','Unchecked')+'   /   '+meta.get('recommendation','Review'),13,accent,True,494)
-            text(54,644,' '.join(audit.get('remaining',[])) or 'Verify claims against original sources.',9,muted,False,494,3)
-            y-=84
-        for kind,height,value in blocks:
-            if kind=='chart':chart(value,y)
-            elif kind=='pilot':
-                text(42,y,'Reported F1 · unverified',12,accent,True)
-                for x,label in [(315,'Before'),(394,'After'),(476,'Change')]:text(x,y,label,10,muted,True)
-                for j,row in enumerate(value):
-                    yy=y-20-18*j
-                    text(42,yy,row['label']+' / '+row['source'],9,ink,False,263)
-                    for x,k in [(315,'before'),(394,'after'),(476,'delta')]:
-                        text(x,yy,format(row[k],'+g' if k=='delta' else 'g'),10,'#AC4439' if row[k]<0 else ink,True)
-            elif kind=='refs':
-                text(42,y,'References' if len(refs)<=10 else 'Selected references · full list in Research outputs',12,accent,True)
-                for j,k in enumerate(value):
-                    ref(42,y-19-16*j,k,63)
-                    text(110,y-19-16*j,papers.get(k,{}).get('title') or labels.get(k,'Local tool result' if k.startswith('T') else 'Submitted document'),9,muted,False,451)
-            else:
-                label,body,lines,ids=value
-                text(42,y,label,12,accent,True)
-                text(42,y-19,body,size,ink,False,520,lines)
-                for j,k in enumerate(ids):ref(42+j*65,y-height+17,k,61)
+    labels={'STAT1':'Python statistical analysis','DATA':'Uploaded dataset','CHECKS':'Local dataset checks',
+            'PILOT':'Reported comparisons, unverified','PROPOSAL':'Submitted proposal'}
+    def chart(g,y,h):
+        text(42,y,g['title'],12,accent,True)
+        img=r.get('plots',{}).get(g.get('plot_id'))
+        if img:
+            c.drawImage(ImageReader(io.BytesIO(base64.b64decode(img))),42,y-h+50,520,h-60,preserveAspectRatio=True)
+        else:
+            values=g.get('values',[])
+            entries=[str(label)+'  '+str(value) for label,value in zip(g['labels'],values)] if values else g['labels']
+            text(42,y-20,'   /   '.join(entries),10,ink,False,520,max(1,(h-65)//14))
+        text(42,y-h+36,g['note'],10,muted,False,520,3)
+
+    page('Research assessment')
+    text(42,669,meta.get('title') or r.get('task','Research question'),16,ink,True,520,3)
+    panel(42,559,525,50)
+    text(55,580,audit.get('status','Unchecked')+'   /   '+meta.get('recommendation','Review'),14,accent,True,495)
+    text(42,529,'Executive summary',14,accent,True)
+    text(42,504,a['summary'],12,ink,False,520,13)
+    metrics=a.get('metrics',{})
+    if metrics:
+        text(42,283,'Computed performance · STAT1',13,accent,True)
+        for j,(name,v) in enumerate(list(metrics.items())[:10]):
+            x=42+(j%2)*265
+            y=253-(j//2)*32
+            text(x,y,name,10,muted,False,175)
+            text(x+178,y,'N/A' if v is None else str(v)+'%',11,ink,True,78)
+    else:
+        text(42,283,'Research question and context',13,accent,True)
+        text(42,258,r.get('task',''),11,ink,False,520,11)
+    text(42,74,'Evidence and review notes   /   page '+str(total),11,accent,True)
+    c.showPage()
+
+    paired={(0,1):'Prior work and novelty',(2,3):'Data and methods',(4,5):'Results and limitations',(6,7):'Contributions and next steps'}
+    for group in groups:
+        page(paired.get(group,SECTIONS[group[0]]))
+        y=666
+        illustrated=[i for i in group if (i<len(findings) and findings[i].get('figure')) or (i==7 and meta.get('diagram'))]
+        for i in group:
+            item=findings[i] if i<len(findings) else dict(observation='No validated finding available.',action='Review the evidence before drawing conclusions.',sources=[])
+            text(42,y,SECTIONS[i] if len(group)>1 else 'Assessment',14,accent,True)
+            fig=item.get('figure')
+            if i==7 and not fig:fig=meta.get('diagram')
+            height=608//len(group)
+            if len(group)==2 and len(illustrated)==1:
+                height=380 if fig else 228
+            studies=meta.get('studies',[])[:3] if i==0 else []
+            extras=0
+            if len(group)==1:
+                if i==4 and pilot:extras=40+len(pilot)*20
+                elif studies:extras=len(studies)*57
+            chart_h=(min(254,410-extras) if len(group)==1 else (180 if height==380 else 145)) if fig else 0
+            space=height-94-chart_h-extras
+            obs,action=item['observation'],item['action']
+            for size in (13,12,11,10):
+                capacity=space//(size+4)
+                lengths=[max(1,len(simpleSplit(' '.join(s.split()),FONT,size,w))) for s,w in [(obs,520),(action,492)]]
+                if sum(lengths)<=capacity:break
+            b=min(lengths[1],max(2,capacity//3,capacity-lengths[0]))
+            n=min(lengths[0],capacity-b)
+            text(42,y-23,obs,size,ink,False,520,n)
+            yy=y-23-n*(size+4)
+            panel(42,yy-30-b*(size+4),524,33+b*(size+4))
+            text(55,yy-12,'Next step',10,accent,True)
+            text(55,yy-30,action,size,ink,False,492,b)
+            yy-=52+b*(size+4)
+            if extras and studies:
+                for v in studies:
+                    k=v['source']
+                    ref(42,yy,k,55)
+                    text(101,yy,papers.get(k,{}).get('title',k),10,ink,True,464)
+                    text(101,yy-15,v['comparison'],10,muted,False,464,2)
+                    yy-=57
+            elif extras and pilot:
+                text(42,yy,'Reported F1 · unverified',11,accent,True)
+                for x,label in [(316,'Before'),(398,'After'),(477,'Change')]:text(x,yy,label,10,muted,True)
+                for row in pilot:
+                    yy-=20
+                    text(42,yy,row['label']+' / '+row['source'],10,ink,False,265)
+                    for x,k in [(316,'before'),(398,'after'),(477,'delta')]:
+                        text(x,yy,format(row[k],'+g' if k=='delta' else 'g'),11,'#AC4439' if row[k]<0 else ink,True,80)
+                yy-=40
+            if fig:chart(fig,yy,chart_h)
             y-=height
+            for j,k in enumerate(item['sources'][:8]):ref(42+j*65,y+19,k,62)
         c.showPage()
+
+    page('Evidence and review notes')
+    text(42,667,'Quality audit   /   '+audit.get('status','Unchecked'),14,accent,True)
+    text(42,643,' '.join(audit.get('remaining',[])) or 'Verify each claim against the original sources before relying on this review.',11,ink,False,520,6)
+    y=532
+    if pilot and r['depth']=='Quick':
+        text(42,y,'Reported F1 · unverified',12,accent,True)
+        for row in pilot:
+            y-=19
+            text(42,y,row['label']+' / '+row['source'],10,ink,False,303)
+            text(351,y,f"{row['before']:g} → {row['after']:g}    ({row['delta']:+g})",11,accent,True,207)
+        y-=34
+    studies=meta.get('studies',[])[:3] if len(groups[0])==2 else []
+    for v in studies:
+        ref(42,y,v['source'],52)
+        text(100,y,v['comparison'],10,ink,False,464,2)
+        y-=39
+    limit=max(1,(y-90)//22)
+    text(42,y,'References' if len(refs)<=limit else 'Selected references · full list in Research outputs',13,accent,True)
+    if not refs:text(42,y-26,'No sources were cited. Treat conclusions as provisional.',11,muted)
+    for j,k in enumerate(refs[:limit]):
+        yy=y-26-j*22
+        ref(42,yy,k,75)
+        text(122,yy,papers.get(k,{}).get('title') or labels.get(k,'Local tool result' if k.startswith('T') else 'Submitted document'),10,ink,False,443)
+    c.showPage()
     c.save()
