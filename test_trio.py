@@ -19,7 +19,7 @@ def sample(**kw):
 
 class TestTrio(unittest.TestCase):
     def test_depth(self):
-        for d,n,cap in [('quick',6,10),('standard',8,25),('deep',10,45)]:
+        for d,cap in [('quick',10),('standard',25),('deep',45)]:
             data=json.loads(sample(depth=d).splitlines()[-1])
             r=data['final']
             self.assertEqual(r['triple']['winner'],'Tie')
@@ -29,7 +29,7 @@ class TestTrio(unittest.TestCase):
             self.assertEqual(r['calls'],sum(v['calls'] for v in r['usage'].values()))
             for name in tr.LABELS[:3]:
                 with pymupdf.open(stream=base64.b64decode(data['downloads'][name+'.pdf']),filetype='pdf') as doc:
-                    self.assertEqual(len(doc),n)
+                    self.assertIn('Incomplete draft',doc[0].get_text())
     def test_no_judge(self):
         r=json.loads(sample(judge=False).splitlines()[-1])['final']
         self.assertIsNone(r['triple']['totals'])

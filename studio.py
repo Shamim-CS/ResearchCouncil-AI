@@ -2,7 +2,7 @@
 import json, os, tempfile, time
 from pathlib import Path
 from html import escape
-import toolbox, research, science, reporting, secrets, live, figures
+import publication, toolbox, research, science, reporting, secrets, live, figures
 from evidence import PROVIDERS, Library, collect, extract, audit
 from council import RUBRIC, Gemini, context, report, ROLES
 
@@ -159,10 +159,10 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
     drafts={}
     r['audits']={}
     r['shared_tools']=scope=='Both systems'
-    plan={'Quick':('400-600',2),'Standard':('700-1000',4),'Deep':('1000-1500',5)}[depth]
+    plan=('5400-6000',{'Quick':2,'Standard':4,'Deep':5}[depth])
     def local_check(k):
         a,e=r['reviews'][k],drafts[k]['evidence']
-        return science.check(a,e)+research.flags(a,e)
+        return science.check(a,e)+research.flags(a,e)+a.get('publication',{}).get('issues',[])
     def run_group(group,label,target=None,revision=False,planning=False,consult=False):
         client=factory(model)
         started=time.monotonic()
@@ -195,7 +195,7 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                 packet['chart_results']=available
                 if role=='Chair':
                     packet['specialist_selections']=list(chart_results)
-                packet['report_plan']=dict(words_if_supported=plan[0],max_figures=plan[1])
+                packet['report_plan']=dict(minimum_words=5000,target_words=plan[0],components=publication.DESIGN,max_figures=plan[1])
                 if revision:
                     packet=dict(drafts[role],draft=r['reviews'][role],corrections=r['audits'][role]['corrections'])
                     available=packet['chart_results']
@@ -242,13 +242,15 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             forecast=estimate(prompt_guess,3000 if role=='Evaluator' else 1500,rates)
             if not deciding and role in ('Chair','General') and r['depth']!='Quick':
                 forecast=estimate(prompt_guess,2400 if r['depth']=='Standard' else 3500,rates)
+            if packet.get('final_report') and allocation:
+                forecast=estimate(prompt_guess,12000,rates)
             if target:
                 hold=reserve_judge
                 if hold:
                     size=len(json.dumps([r['reviews'].get(k) for k in ('General','Chair')]).encode())+len(json.dumps(r['evidence']).encode())
                     judge_cost=estimate(1200+size//3,3200,rates)
                 else:judge_cost=0
-                forecast=estimate(prompt_guess,3500 if revision else 900,rates)
+                forecast=estimate(prompt_guess,(12000 if allocation else 3500) if revision else 900,rates)
                 if r['calls']+hold>=limits['calls'] or forecast+judge_cost>r['remaining_usd']:
                     yield event('Optional '+('revision' if revision else 'audit')+' skipped for '+target+' • preserving judge budget')
                     return
@@ -392,6 +394,11 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                     audit['flags']=local_check(target)
                     audit['corrections']=list(dict.fromkeys(audit['flags']+list(getattr(result,'corrections',[])[:5])))
                     audit['status']='Revision requested' if getattr(result,'revise',False) or any(not x.startswith('No linked') for x in audit['flags']) and hasattr(result,'revise') else 'Checked'
+                    if audit['history'] and not getattr(result,'revise',False):
+                        old=audit['history'][-1]['draft'].get('publication',{})
+                        current=r['reviews'][target].get('publication',{})
+                        if current.get('issues') and len(current['issues'])>=len(old.get('issues',[])) and current['words']<old['words']+max(50,old['words']*0.02) and audit['status']=='Revision requested':
+                            audit['status']='Unresolved draft • repeated corrections paused'
                     yield event('Quality auditor • '+target+' • '+audit['status'])
                     return
             for name in dict.fromkeys(getattr(result,'charts',[])[:2]):
@@ -445,17 +452,18 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
                         continue
             if hasattr(result,'meta'):
                 meta=result.meta.model_dump()
-                meta['studies']=[v for v in meta['studies'] if v['source'] in evidence and v['source'].startswith('S') and v['source'][1:].isdigit() and evidence[v['source']].get('excerpt')!='METADATA ONLY'][:3]
-                if not direct and not pages and not any(k.startswith('S') and k[1:].isdigit() and v.get('excerpt') not in ('METADATA ONLY',None,'') for k,v in evidence.items()):
-                    checked[0].update(observation='No external study excerpts were available. Prior work and originality remain unverified.',action='Search relevant indexes and verify the closest studies.',sources=[])
-                    checked[0].pop('figure',None)
                 if stats and eligible and stats.get('percent'):
                     review['metrics']=stats['percent']
                 workflow=[v.strip()[:30] for v in meta.pop('workflow')[:5] if v.strip()]
                 if len(workflow)>=3 and len(selected)<plan[1] and eligible:
                     meta['diagram']=dict(name='workflow',title='Proposed workflow',labels=workflow,values=[],note='Proposed design, not an executed experiment.')
                 review['meta']=meta
-            if revision and len(checked)<len(r['reviews'][role]['findings']):
+            if packet.get('final_report'):
+                publication.prepare(review,evidence)
+                if review['publication']['issues']:
+                    yield event(role+' • Incomplete draft • '+str(review['publication']['words'])+' narrative words')
+            if revision and (len(checked)<len(r['reviews'][role]['findings']) or
+                    review['publication']['words']<5000<=r['reviews'][role]['publication']['words']):
                 yield event('Incomplete revision • draft retained')
                 return
             r['reviews'][role]=review
@@ -560,7 +568,8 @@ def investigate(text, pdfs, dataset, query, providers, mode, model, follow, fact
             r['plots'][plot_id]=science.render(fig)
             if not r['plots'][plot_id]:yield event('Plot renderer unavailable • use chart values')
     r['done']=True
-    yield event('Partial • budget stop. See Activity.' if r['partial'] else 'Complete • verify every claim against its original source')
+    incomplete=any(x.get('publication',{}).get('issues') for x in r['reviews'].values())
+    yield event('Partial • budget stop. See Activity.' if r['partial'] else 'Incomplete draft • see publication checks' if incomplete else 'Complete • verify every claim against its original source')
 
 def dashboard(r):
     def card(role):
@@ -617,7 +626,7 @@ def display(r):
                     files.append(str(path))
                 except Exception as exc:
                     r['events'].append(filename+' unavailable • '+type(exc).__name__)
-        for filename,body in [('Review.txt',r['depth']+' | Estimated USD '+str(r['estimated_usd'])+' | '+r['events'][-1]+'\n'+r['task']+'\n'+r.get('judge_map','')+'\n'+report(r)+'\n'+json.dumps(r['usage'])),('Evidence.json',json.dumps(r,indent=2,ensure_ascii=False))]:
+        for filename,body in [('Review.txt',r['depth']+' | Estimated USD '+str(r['estimated_usd'])+' | '+r['events'][-1]+'\n'+r['task']+'\n'+r.get('judge_map','')+'\n'+report(r)+'\n'+'\n'.join(publication.supplement(a) for a in r['reviews'].values() if 'publication' in a)+'\n'+json.dumps(r['usage'])),('Evidence.json',json.dumps(r,indent=2,ensure_ascii=False))]:
             path=folder/filename
             path.write_text(body,encoding='utf8')
             files.append(str(path))

@@ -28,7 +28,7 @@ def stream(settings, pdfs, dataset, **deps):
             return
         runs=studio.investigate(settings['text'],pdfs,dataset,settings['query'],settings['providers'],
              MODES[settings['mode']],settings['model'],settings['follow'],
-             depth=settings['depth'].capitalize(),advanced=settings['judge'],scope=settings['scope'],
+             depth=settings['depth'].capitalize(),allocation=({'budget':.09} if settings['depth'].lower()=='quick' else {'budget':studio.DEPTHS[settings['depth'].capitalize()]['budget']}) if settings['mode'] in ('single','multi') else None,advanced=settings['judge'],scope=settings['scope'],
              input_price=settings.get('inputPrice'),output_price=settings.get('outputPrice'),**deps)
         for r in runs:
             yield line(t=round(time.monotonic()-start,2),msg=r['events'][-1].split('  ',1)[-1],

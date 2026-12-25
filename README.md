@@ -1,7 +1,7 @@
 # ResearchCouncil AI
-[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-research-v10/Studio.ipynb) · [Studio guide](STUDIO.md)
+[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-research-v10-1/Studio.ipynb) · [Studio guide](STUDIO.md)
 
-## Studio V10
+## Studio V10.1
 
 **Compare All Three** runs Traditional LLM, Single Agent and Multi-Agent Council in sequence on the original Live investigation canvas. Select a stage to pause and revisit its activity. Resume to continue. The optional independent judge evaluates shuffled reports before Quality verdict opens.
 
@@ -11,13 +11,11 @@ The direct response uses one model call. Each agentic run has a separate search,
 
 Run **Studio.ipynb** in a fresh Colab runtime. Enable notebook access to the **GEMINI_API_KEY** secret for model reviews. Choose **Compare All Three** to generate **Traditional LLM.pdf**, **Single Agent.pdf** and **Council.pdf** together. Each uses the same layout and large 18-point page numbers showing the current page and total.
 
-| Research depth | Pages per final report |
-|---|---:|
-| Quick | 6 |
-| Standard | 8 |
-| Deep | 10 |
+Every final review requires **at least 5,000 narrative words**. A shorter response is labeled **Incomplete draft**. Studio never fills gaps with placeholder studies. Reports include a comparison of up to five papers, a novelty justification matrix, an eleven-part experimental design table and ranked recommendations with scientific justifications and verification criteria.
 
-Open **Research outputs** to read the PDFs in the viewer or download them. Each starts with an assessment, covers eight research topics with next steps and available charts, and ends with evidence and audit notes. Long sections may be condensed for print. The complete text remains in Research outputs. PDF layout adds no model calls. The separate Executive, Scientific and Technical summaries use one, three and up to two pages in comparison mode.
+Open **Research outputs** to inspect the word count, tables and embedded PDFs. The full review flows across as many pages as needed. A comparison also includes a one-page Executive brief, a three-page Scientific overview and a Technical ledger of up to two pages. PDF rendering itself uses no model calls.
+
+Quick controls the investigation depth. Three full reviews can exceed the original Quick budget. The new comparison cost targets are $0.18, $0.25 and $0.50 for Quick, Standard and Deep. Charges depend on the model, output length and revisions. Check your model prices before running.
 
 Select public indexes and supply search terms for literature discovery. See the [Studio guide](STUDIO.md) for permissions, depth budgets and limitations. Tools only skips model-authored reports.
 

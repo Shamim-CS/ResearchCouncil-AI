@@ -2,12 +2,12 @@
 import base64, copy, json, re, secrets, tempfile, time
 from pathlib import Path
 from pydantic import BaseModel
-import studio, reporting
+import studio, reporting, publication
 from bridge import line
 
 KEYS=('Traditional','General','Chair')
 LABELS=('Traditional LLM','Single Agent','Council','Independent Judge')
-LIMITS={'Quick':(.05,3,5,1),'Standard':(.25,7,15,2),'Deep':(.50,12,30,2)}
+LIMITS={'Quick':(.18,3,5,1),'Standard':(.25,7,15,2),'Deep':(.50,12,30,2)}
 WEIGHTS=dict(Correctness=20,Grounding=20,Novelty=15,Rigor=15,Critical=10,Coverage=10,Practicality=5,Clarity=5)
 class Rating(BaseModel):
     criterion:str
@@ -38,7 +38,7 @@ def anonymous(run,key):
     a=run['reviews'][key]
     fields=[{k:x[k] for k in ('section','observation','action','sources') if k in x} for x in a['findings']]
     ids=list(dict.fromkeys([i for x in fields for i in x['sources']]+[x['source'] for x in a.get('meta',{}).get('studies',[])]))
-    obj=dict(summary=a['summary'],sections=fields,studies=a.get('meta',{}).get('studies',[]),
+    obj=dict(summary=a['summary'],sections=fields,studies=a.get('meta',{}).get('studies',[]),tables=publication.tables(a)[1:],
              evidence={i:str(run['evidence'][i])[:1200] for i in ids[:25] if i in run['evidence']})
     return json.loads(re.sub(r'(?i)\b(multi-agent council|single agent|meta-reviewer|traditional llm|council)\b','reviewer',json.dumps(obj)))
 
@@ -98,7 +98,7 @@ def merge(runs,events,ledger,usage,depth,requested,passes,budget):
             r['activity'].append(dict(row,source=local(row['source']),ids=list(map(local,row.get('ids',[]))),stage=key))
         for role,a in copy.deepcopy(run['reviews']).items():
             for x in a['findings']:x['sources']=list(map(local,x['sources']))
-            for x in a.get('meta',{}).get('studies',[]):x['source']=local(x['source'])
+            for x in a.get('meta',{}).get('studies',[])+a.get('meta',{}).get('novelty_matrix',[]):x['source']=local(x['source'])
             r['reviews'][key if role=='General' else role]=a
         r['audits'].update({key:v for v in run['audits'].values()})
     r['roles']=list(r['reviews'])
@@ -109,6 +109,7 @@ def stream(s,pdfs,dataset,**deps):
     depth=s['depth'].capitalize()
     budget,single,council,judges=LIMITS[depth]
     compare=s['mode']=='all'
+    if not compare and depth=='Quick':budget=.05
     requested=compare and s['judge']
     events,ledger,usage,runs,passes=[],[],{},[],[]
     def progress(stage,msg,run=None):
@@ -250,5 +251,5 @@ def exports(r,runs):
         for kind in (reporting.KINDS if 'triple' in r else ['Technical']):
             brief(r,folder/(kind+'.pdf'),kind)
         (folder/'Evidence.json').write_text(json.dumps(r,ensure_ascii=False,indent=2))
-        (folder/'Review.txt').write_text('\n\n'.join(LABELS[i]+'\n'+a['summary']+'\n'+'\n'.join(x['section']+'\n'+x['observation']+'\n'+x['action']+' '+str(x['sources']) for x in a['findings']) for i,k in enumerate(KEYS) if (a:=r['reviews'].get(k))))
+        (folder/'Review.txt').write_text('\n\n'.join(LABELS[i]+'\n'+a['summary']+'\n'+'\n'.join(x['section']+'\n'+x['observation']+'\n'+x['action']+' '+str(x['sources']) for x in a['findings'])+'\n'+publication.supplement(a) for i,k in enumerate(KEYS) if (a:=r['reviews'].get(k))))
         return {f.name:base64.b64encode(f.read_bytes()).decode() for f in sorted(folder.iterdir())}

@@ -1,7 +1,7 @@
 # ResearchCouncil AI · Studio
-[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-research-v10/Studio.ipynb) · [Notebook source](Studio.ipynb) · [Original pilot](ResearchCouncil_AI.ipynb)
+[Open Studio in Colab](https://colab.research.google.com/github/Shamim-CS/ResearchCouncil-AI/blob/studio-research-v10-1/Studio.ipynb) · [Notebook source](Studio.ipynb) · [Original pilot](ResearchCouncil_AI.ipynb)
 
-## V10 walkthrough
+## V10.1 walkthrough
 
 ## First run
 
@@ -35,11 +35,11 @@ Individual modes run only the selected architecture. Tools only uses zero model 
 
 | Depth | Papers per agentic run | Traditional | Single | Council | Judge | Max calls | USD target | Pages per review |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Quick | 5 | 1 | 3 | 5 | 1 | 10 | 0.05 | 6 |
-| Standard | 20 | 1 | 7 | 15 | 2 | 25 | 0.25 | 8 |
-| Deep | 40 | 1 | 12 | 30 | 2 | 45 | 0.50 | 10 |
+| Quick | 5 | 1 | 3 | 5 | 1 | 10 | 0.18 | Adaptive |
+| Standard | 20 | 1 | 7 | 15 | 2 | 25 | 0.25 | Adaptive |
+| Deep | 40 | 1 | 12 | 30 | 2 | 45 | 0.50 | Adaptive |
 
-These are ceilings. Calls include query generation, tool decisions, authoring, audits and revisions. Billing is estimated using the selected per-million input and output prices including thinking tokens. Forecasts can differ from actual usage. The judge has reserved call slots and a cost allowance. Disabled or unaffordable scoring leaves reports readable. Standalone Single Agent and Council retain caps of 7, 25 and 45 calls with targets of $0.03, $0.20 and $0.40 respectively. Standalone Traditional uses one call.
+These are ceilings. Calls include query generation, tool decisions, authoring, audits and revisions. Billing is estimated using the selected per-million input and output prices including thinking tokens. Forecasts can differ from actual usage. The judge has reserved call slots and a cost allowance. Disabled or unaffordable scoring leaves reports readable. Standalone Single Agent and Council retain caps of 7, 25 and 45 calls with targets of $0.09, $0.20 and $0.40 respectively. Standalone Traditional uses one call with a Quick target of $0.05. Long outputs and custom model prices can exceed forecasts or cause a budget stop.
 
 ## Inputs and tool permissions
 
@@ -74,6 +74,17 @@ Both systems means Single Agent and Council. Council only limits discretionary t
 The eight tabs cover the overview, capabilities, section coverage, discoveries, evidence, contributions, answer comparison and efficiency. Section coverage counts linked IDs and identifies gaps. Discoveries use literal excerpts matched to the reports. Neither test establishes scientific correctness. A withheld claim indicates failed source validation.
 
 The judge scores correctness (20%), grounding (20%), novelty (15%), rigor (15%), critical scrutiny (10%), coverage (10%), practicality (5%) and clarity (5%). Each score ranges from 0 to 10. A value of -1 means unassessable. The first pass randomizes answer order. A second pass rotates it. For each criterion the mean uses all usable passes, requiring assessable scores for all three answers throughout. Totals are weighted and normalized to 100 over common criteria. At least six must qualify, including correctness and grounding. Equal top totals tie. Missing coverage yields an inconclusive verdict. The judge can be wrong. Report gaps and score changes across passes should inform human review. Model calls, tools and prompts differ, so this is a system comparison, not a controlled estimate of the effect of agent count.
+
+## Publication requirements
+
+The same minimum applies to each full report in every depth. The prompt targets 5,400–6,000 words. Studio counts the summary, section observations and actions. References, matrix cells, headings, charts and captions are excluded. The model output allowance is 24,576 tokens. An allowance cannot guarantee length. Short or structurally incomplete reports remain readable as incomplete drafts, with validation issues. Standard and Deep agentic reviews can request corrections within the available budget. The direct baseline stays at one response. Quick has no revision round.
+
+- The literature matrix includes up to five distinct supported records, with method, data, limitations and comparison. A supplied PDF counts once across pages. Metadata-only records are excluded. Verify uploaded document identity and relevance manually.
+- The novelty matrix connects each proposed claim to a comparator, unresolved gap and falsification test. Missing comparator IDs are marked unverified.
+- The experimental design covers question, sampling, eligibility, variables, comparisons, validation, analysis, uncertainty, robustness, ethics and stopping criteria. Each row requires an operational specification and rationale.
+- Recommendations are ordered by scientific importance. Each requires an action, justification and verification criterion.
+
+Long sections flow across pages and table headers repeat. Page numbers are stamped after layout. A complete structure is not proof of scientific validity. Check claims against the originals and review missing fields before publication.
 
 ## Outputs and verification
 

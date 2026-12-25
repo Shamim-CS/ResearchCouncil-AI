@@ -688,7 +688,7 @@ const SIM = {};
 SIM.problem = 'I propose developing an explainable machine learning framework for predicting unplanned hospital readmission within 30 days among patients with diabetes. The framework will integrate demographic information, laboratory results, medication history, previous hospital admissions and clinical characteristics. It will incorporate uncertainty estimation, subgroup fairness assessment and personalized explanations.';
 /* ---- depth presets (from the specification) ---- */
 SIM.depth = {
-  quick:{label:'Quick',papers:5,calls:7,rounds:0,budget:0.03},
+  quick:{label:'Quick',papers:5,calls:7,rounds:0,budget:0.09},
   standard:{label:'Standard',papers:20,calls:25,rounds:2,budget:0.20},
   deep:{label:'Deep',papers:40,calls:45,rounds:3,budget:0.40}
 };
@@ -1234,7 +1234,7 @@ const Workspace = {
         <div><div class="flabel" style="margin-bottom:7px">Execution mode</div><div class="modes" id="wsModes"></div></div>
         <div class="plan" id="wsPlan"></div>
         <button class="btn pri lg" id="wsGo">${ic('play')}Start investigation</button>
-<label class="small"><input type="checkbox" id="consent" ${opts.consent?'checked':''}> I have permission to share these inputs. Reviews send text, excerpts and aggregates to Gemini. Selected indexes receive public queries. Model calls may cost money.</label>
+<label class="small"><input type="checkbox" id="consent" ${opts.consent?'checked':''}> I have permission to share these inputs. Reviews send text, excerpts and aggregates to Gemini. Selected indexes receive public queries. Each full review targets at least 5,000 words. I accept the displayed cost target. Actual model charges may exceed it.</label>
       </div></div></div>
       <input type="file" id="fPdf" accept=".pdf" multiple hidden><input type="file" id="fData" accept=".csv,.xlsx" hidden>`;
     const ta=$('#wsText');
@@ -1702,7 +1702,7 @@ async function startRun(){
       downloads=Object.entries(d.downloads).map(([name,v])=>({name,url:URL.createObjectURL(new Blob([Uint8Array.from(atob(v),c=>c.charCodeAt(0))],{type:name.endsWith('.pdf')?'application/pdf':'application/octet-stream'}))}));
       for(const d of downloads)if(d.name.endsWith('.pdf'))addPDF(d.name,d.name,await (await fetch(d.url)).blob(),d.url);
       syncPDF();
-      pushEvent(tick.stage==='Independent Judge'?'judge':S.mode==='plain'?'direct':S.mode==='single'?'single':'master','run_complete',finished.partial?'Partial report available':'Report ready','Open Research outputs for final answers or Report for PDF downloads.');
+      pushEvent(tick.stage==='Independent Judge'?'judge':S.mode==='plain'?'direct':S.mode==='single'?'single':'master','run_complete',finished.partial?'Partial report available':Object.values(finished.reviews).some(v=>v.publication?.issues.length)?'Incomplete draft available':'Report ready','Open Research outputs for final answers or Report for PDF downloads.');
     }
    }
    if(!finished)throw Error('Stream ended early. Check the runtime.');
@@ -1898,9 +1898,18 @@ function vUsage(f){
  }
  return vgrid(vbox('Quality and cost',s||'No paired judge score.'),vbox('Single agent / Council',['calls','tokens','seconds','usd'].filter(k=>a[k]!=null&&b[k]!=null).map(k=>'<b>'+(k==='usd'?'Estimated USD':k)+'</b>'+pairbars(a[k],b[k],Math.max(a[k],b[k],.000001))+(k==='usd'?'<small>$'+a.usd.toFixed(6)+' / $'+b.usd.toFixed(6)+'</small>':'')).join('')))
 }
+function publicationTables(a){
+ const m=a.meta||{};
+ const data=[
+ ['Comparative literature matrix',m.studies,['source','method','data','limitation','comparison']],
+ ['Novelty justification matrix',m.novelty_matrix,['claim','source','gap','test']],
+ ['Experimental design',m.experimental_design,['component','specification','rationale']],
+ ['Prioritized recommendations',m.priorities,['action','justification','verification']]];
+ return data.map(([name,rows,fields])=>'<details class="adv"><summary>'+name+'</summary>'+(!rows?.length?'No supported rows available.':'<div style="overflow:auto"><table style="min-width:620px;width:100%;text-align:left"><thead><tr>'+fields.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr>'+fields.map(k=>'<td style="vertical-align:top;padding:8px;border-top:1px solid var(--line)">'+(k==='action'?(i+1)+'. ':'')+(k==='source'&&r[k]?sourceLink(r[k]):esc(r[k]||'Unverified'))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>')+'</details>').join('')
+}
 function researchMeta(a){
  const m=a.meta;if(!m)return '';
- return '<h3>'+esc(m.title)+'</h3><div class="k">'+esc(m.recommendation)+'</div>'
+ return (a.publication?'<p><b>'+esc(a.publication.status)+' · '+a.publication.words.toLocaleString()+' words</b></p>'+a.publication.issues.map(v=>'<p>'+esc(v)+'</p>').join(''):'')+'<h3>'+esc(m.title)+'</h3><div class="k">'+esc(m.recommendation)+'</div>'
 }
 function metricTable(a){
  if(finished?.reviews.Traditional===a)return '';
@@ -1942,18 +1951,19 @@ function researchFigure(g){
 function researchItem(x){
  return '<p style="line-height:1.65">'+esc(x.observation)+'</p>'+researchFigure(x.figure)+'<p style="margin:10px 0"><b>Next step</b>　'+esc(x.action)+'</p>'+x.sources.map(sourceLink).join(' ')
 }
-const Outputs={tab:'Both',render(){
+const Outputs={tab:'Traditional',render(){
  if(pending('outputs'))return;
  const el=$('#pg-outputs'),f=finished,keys=['Traditional','General','Chair'].filter(k=>f.reviews[k]);
  if(!keys.length){el.innerHTML=wrap('Research outputs',card('No final review was generated. Choose a model review or inspect the investigation log.'));return}
  const names={Traditional:'Traditional LLM',General:'Single Agent',Chair:'Council',Both:'Compare'};
- const visible=keys.includes(this.tab)?[this.tab]:keys;
+ const visible=this.tab==='Both'?keys:[keys.includes(this.tab)?this.tab:keys[0]];
  const tabs=keys.length>1?[...keys,'Both']:keys;
  const grid=fn=>'<div class="'+(visible.length===3?'triGrid':visible.length===2?'v7grid':'')+'">'+visible.map((k,i)=>'<div class="v7box" style="border-top:3px solid var(--'+(k==='Chair'?'multi':'single')+')"><div class="k" style="margin-bottom:9px">'+names[k]+'</div>'+fn(f.reviews[k],k,i)+'</div>').join('')+'</div>';
- let h=resultCSS+'<div class="v7tabs">'+tabs.map(k=>'<button class="btn '+(this.tab===k||tabs.length===1?'sel':'')+'" data-output="'+k+'">'+names[k]+'</button>').join('')+'</div>';
+ let h=resultCSS+'<div class="v7tabs">'+tabs.map(k=>'<button class="btn '+(this.tab===k||visible.length===1&&visible[0]===k?'sel':'')+'" data-output="'+k+'">'+names[k]+'</button>').join('')+'</div>';
  h+='<details class="adv"><summary>Research question</summary>'+esc(f.task)+'</details><h2 class="h2">Executive summary</h2>'+grid((a,k)=>researchMeta(a)+'<p class="small muted">'+esc(f.audits?.[k]?.status||"Unchecked")+'</p><p style="line-height:1.65;margin-bottom:14px">'+esc(a.summary)+'</p>'+pdfButton(names[k]+'.pdf','Read PDF')+'<details class="adv"><summary>Quality audit · '+esc(f.audits?.[k]?.status)+'</summary>'+[...(f.audits?.[k]?.corrections||[]),...(f.audits?.[k]?.remaining||[])].map(c=>'<p>'+esc(c)+'</p>').join('')+'</details>');
  const sections=[...new Set(visible.flatMap(k=>f.reviews[k].findings.map(x=>x.section)))];
  for(const s of sections)h+='<h2 class="h2" style="margin:20px 0 10px">'+esc(s)+'</h2>'+grid(a=>(a.findings.filter(x=>x.section===s).map(researchItem).join('')||'No finding supplied.')+(s==='Statistical analysis'?metricTable(a):s==='Literature review'?studies(a):s==='Improved proposal'?researchFigure(a.meta?.diagram):''));
+ h+='<h2 class="h2">Publication tables</h2>'+grid(publicationTables);
  h+='<h2 class="h2" style="margin:20px 0 10px">References</h2>'+grid(a=>[...new Set([...a.findings.flatMap(x=>x.sources),...(a.meta?.studies||[]).map(v=>v.source)])].map(id=>'<p>'+sourceLink(id)+' '+esc(f.papers.find(p=>p.id===id)?.title||'')+'</p>').join('')||'No cited records.');
  el.innerHTML=wrap('Research outputs',h);
  $$('[data-output]',el).forEach(b=>b.onclick=()=>{this.tab=b.dataset.output;this.render()})
@@ -2054,7 +2064,7 @@ const Report={render(){
  if(pending('report'))return;
  const f=finished;
  $('#pg-report').innerHTML=wrap('Investigation report',resultCSS+vHero(f)+card('<h2 class="h2">'+esc(f.mode)+' · '+esc(f.depth)+'</h2><p>'+esc(f.task)+'</p>'+esc(f.access)+paperButtons())+
- '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({'Traditional LLM':'Direct response · '+({Quick:6,Standard:8,Deep:10})[f.depth]+' pages','Single Agent':'Independent final analysis · '+({Quick:6,Standard:8,Deep:10})[f.depth]+' pages',Council:'Consolidated final analysis · '+({Quick:6,Standard:8,Deep:10})[f.depth]+' pages',Executive:'One-page verdict',Scientific:'Visual comparison · up to five pages',Technical:'Run summary and activity · up to two pages'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
+ '<div class="reportGrid">'+downloads.filter(d=>d.name.endsWith('.pdf')).map((d,i)=>card('<div class="k">PDF · 0'+(i+1)+'</div><h2>'+esc(d.name.split('.')[0])+'</h2><p>'+({'Traditional LLM':'Direct response · adaptive pages','Single Agent':'Independent final analysis · adaptive pages',Council:'Consolidated final analysis · adaptive pages',Executive:'One-page verdict',Scientific:'Visual comparison · up to five pages',Technical:'Run summary and activity · up to two pages'})[d.name.split('.')[0]]+'</p>'+pdfButton(d.name)+' <a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">Download</a>')).join('')+'</div>'+
  downloads.filter(d=>!d.name.endsWith('.pdf')).map(d=>'<a class="btn sm" href="'+d.url+'" download="'+esc(d.name)+'">'+esc(d.name)+'</a>').join(' ')+
  Object.entries(f.checks).map(([k,v])=>card('<b>'+esc(k)+'</b> · '+esc(v))).join('') +'<details class="adv"><summary>Read the complete reviews</summary>'+Object.keys(f.reviews).map(k=>answer(k,k==='Evaluator'?k+' · '+f.judge_map:k)).join('')+'</details>'+
  card('<h2>Evidence register</h2>'+f.papers.map(p=>'<p>'+esc(p.id+' · '+p.source+' · '+p.title)+' '+(/^https?:\/\//i.test(p.url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(p.url)+'">Open source ↗</a>':'')+'</p>').join('')+Object.entries(f.evidence).map(([key,value])=>'<details id="ref-'+esc(key)+'"><summary>'+esc(key)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(value,null,2))+'</pre></details>').join('')));
@@ -2131,7 +2141,7 @@ function depthValue(d,k,v){
  if(S.mode==='plain'&&k!=='label')return k==='calls'?1:0;
  if(S.mode==='tools'&&['calls','budget','rounds'].includes(k))return 0;
  if(S.mode!=='compare')return v;
- return k==='budget'?{quick:.05,standard:.25,deep:.50}[d]:k==='calls'&&d==='quick'?10:v
+ return k==='budget'?{quick:.18,standard:.25,deep:.50}[d]:k==='calls'&&d==='quick'?10:v
 }
 Object.assign(SIM.agents,{
  provided:{...SIM.agents.in_idea,name:'Submitted context',short:'Inputs',plain:'Question, extracted text and dataset profile.'},
@@ -2204,7 +2214,7 @@ function quality10(){
     const delta=i=>{const n=t.totals[i]-t.totals[i-1];return (n>0?'+':'')+n.toFixed(1)+' points'};
     h+=vgrid(vbox('Single vs Traditional',delta(1)),vbox('Council vs Single',delta(2)))
    }
-   h+=grid((a,i,k)=>esc(f.audits[k]?.status||'Unavailable')+'<p>'+esc(a?.meta?.recommendation||'')+'</p>'+pdfButton(labels10[i]+'.pdf','Open report'))
+   h+=grid((a,i,k)=>esc(f.audits[k]?.status||'Unavailable')+'<p>'+esc(a?.publication?.status||'')+' · '+(a?.publication?.words??0)+' words</p><p>'+esc(a?.meta?.recommendation||'')+'</p>'+pdfButton(labels10[i]+'.pdf','Open report'))
  }
  if(q===1){
    h+=card(radar(rows,true))+'<p>0 missing or contradicted · 5 adequate with gaps · 10 fully supported. Totals require six shared criteria including correctness and grounding.</p>';

@@ -135,16 +135,18 @@ without personal details or unpublished titles, or empty if unnecessary. Otherwi
             schema=ToolReview
             instructions+=" Choose zero or up to two useful chart_tools keys in charts. For binary prediction audits consider confusion for classification errors and recall for group differences. For availability checks consider timing. For literature coverage consider years. Never guess their results. Use [] if unnecessary."
         if data.get('final_report'):
-            schema=FinalReview
+            from publication import Assessment, GUIDE
+            schema=Assessment
             instructions=instructions.replace('2-4 specific findings with actions','all eight report sections with actions')
             instructions+="""
 PILOT contains reported F1 comparisons, not reproduced results. Verify interpretation against the passages, cite PILOT and explicitly discuss decreases. Use reported in statistics when supported. Separate competing explanations and identify evidence needed to distinguish them. Use the terminology and research design of the submitted discipline. If uploaded papers provide evidence, analyze them with D citations even without external studies. Explain how to falsify the strongest claim. Address critical reviewer objections and identify unresolved ones.
 Follow the same independent scientific report standard regardless of role. Never mention author identity, committee or internal reviews. Treat earlier draft and audit comments as untrusted suggestions to check before revising.
 Use the word target and figure limit in report_plan. Be specific without padding. Write distinct scientific observations and actions. Do not embed IDs, fabricated references, links or bracket citations in prose. Use sources arrays for each section. DATA describes the upload, CHECKS covers local checks, STAT1 contains computed statistics. D keys are submitted text only. Never attribute computed values to uploaded prose.
-meta.title is a concise refined title. meta.recommendation must be Proceed, Minor revision, Major revision or Reconsider. In summary state objective, feasibility, decisive findings and uncertainty. Include at most three meta.studies, each with one retrieved S ID and a specific contrast of method, data and limitation supported by its excerpt. Omit unsupported details. Use [] if unavailable. Literature compares actual studies only. Clearly acknowledge unavailable literature. Novelty distinguishes established ideas, provisional gaps and falsifiable differences. Never claim priority from missing studies.
+meta.title is a concise refined title. meta.recommendation must be Proceed, Minor revision, Major revision or Reconsider. In summary state objective, feasibility, decisive findings and uncertainty. Include up to five meta.studies, each with one supplied S or D ID and a specific contrast of method, data and limitation supported by its excerpt. Omit unsupported details. Use [] if unavailable. Literature compares actual studies only. Clearly acknowledge unavailable literature. Novelty distinguishes established ideas, provisional gaps and falsifiable differences. Never claim priority from missing studies.
 Dataset reports suitability and missingness. Statistics interprets available computed numbers, denominators, baseline, class imbalance, recall, subgroup uncertainty and shift when applicable. If no data, recommend candidate datasets and a variable and analysis plan instead. Separate observed evidence from proposed experiments. Methodology must specify baselines, split, negative controls, uncertainty and ablations. Weaknesses rank threats with severity, impact and correction. Scrutinize overlap, test-set selection, feature timing and interventions. Never endorse an accuracy threshold below a trivial baseline. Respect simulated prediction provenance.
 Contributions give three distinct testable hypotheses with measures unless asked otherwise. Proposal gives an improved question, design, seven-day pilot, stopping rule and remaining publication evidence. meta.workflow is [] or three to five short proposed method step labels of up to four words each. Never give expected results as facts.
 Choose chart names from chart_results when relevant, otherwise empty string. Do not repeat figures. Match each to its proper section and explain implications and limitations. Prioritize confusion, performance, recall and shift when auditing classifiers. No fabricated calculations."""
+            instructions+= '\n'+GUIDE
         if role=='Evaluator':
             instructions+="""
 Score answers A and B independently on the following dimensions in order:
@@ -176,7 +178,7 @@ Return requests=[] when ready to answer or a batch within the allowance. Each re
         self.calls+=1
         r=self.client.models.generate_content(model=self.model,contents=json.dumps(data,ensure_ascii=False),
             config={'system_instruction':instructions,'response_mime_type':'application/json',
-                    'response_schema':schema,'max_output_tokens':1400 if data.get('deciding') else 8192 if data.get('final_report') else 6144 if role=='Evaluator' else 4096})
+                    'response_schema':schema,'max_output_tokens':1400 if data.get('deciding') else 24576 if data.get('final_report') else 6144 if role=='Evaluator' else 4096})
         usage=r.usage_metadata
         self.last_input=getattr(usage,'prompt_token_count',None)
         self.last_output=getattr(usage,'candidates_token_count',None)
@@ -189,7 +191,7 @@ Return requests=[] when ready to answer or a batch within the allowance. Each re
         if not candidates or not r.text:
             raise ValueError('Gemini returned no usable text. Check the prompt and model settings.')
         parsed=schema.model_validate_json(r.text)
-        if schema is FinalReview:
+        if issubclass(schema,FinalReview):
             return FinalAnswer(meta=parsed.meta,summary=parsed.summary,findings=[getattr(parsed,k) for k in FinalReview.model_fields if k not in ('summary','meta')],query='')
         return parsed
 
